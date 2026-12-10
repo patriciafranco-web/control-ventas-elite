@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Facturas & IVA — MEDYSIS</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card-2: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
+    .container { max-width: 1180px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    .user-tag { font-size: 0.82rem; color: var(--muted); margin-top: 3px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    input, select, button {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; font-size: 0.92rem;
+    }
+    button { cursor: pointer; font-weight: 600; transition: opacity .15s; }
+    button:hover { opacity: 0.9; }
+    .btn-primary { background: var(--accent); color: #0b1120; border: none; }
+    .btn-green { background: var(--green); color: #052e16; border: none; }
+    .btn-danger { background: transparent; color: var(--red); border: 1px solid var(--red); padding: 5px 9px; font-size: 0.8rem; }
+    .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+    .btn-muted { background: var(--card-2); border: 1px solid var(--border); color: var(--text); }
+
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px; margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .kpi small { color: var(--muted); display: block; margin-bottom: 6px; font-size: 0.82rem; }
+    .kpi strong { font-size: 1.35rem; display: block; }
+    .kpi .sub { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+
+    .layout { display: grid; grid-template-columns: 390px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    }
+    .panel h2 { margin: 0 0 14px 0; font-size: 1.1rem; }
+
+    .tipo-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tipo-btn { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-2); color: var(--muted); }
+    .tipo-btn.active-compra { background: rgba(239, 68, 68, 0.18); border-color: var(--red); color: #fca5a5; }
+    .tipo-btn.active-venta { background: rgba(16, 185, 129, 0.18); border-color: var(--green); color: #6ee7b7; }
+
+    .ai-box {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px dashed var(--accent);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .ai-status { font-size: 0.82rem; margin-top: 8px; color: var(--accent); min-height: 18px; }
+
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    .field input { width: 100%; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    .calc-box {
+      background: var(--card-2); border-radius: 8px; padding: 10px 12px;
+      margin: 12px 0; font-size: 0.85rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .tab-group { display: flex; gap: 6px; }
+    .tab { padding: 6px 12px; font-size: 0.85rem; background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
+    .tab.active { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .num { text-align: right; white-space: nowrap; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+    .b-compra { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .b-venta { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+      z-index: 50; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal.open { display: flex; }
+    .modal-content {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 90vw; max-height: 90vh; padding: 18px; overflow-y: auto;
+    }
+    .modal-content img { max-width: 100%; max-height: 76vh; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Control de Facturas & IVA</h1>
+        <div class="user-tag">Perfil activo: <b style="color:var(--text);">{{ usuario_nombre }}</b></div>
+      </div>
+      <div class="controls">
+        <button class="btn-muted" onclick="window.location.href='/'">← Panel MEDYSIS</button>
+        <input type="month" id="filtroMes" />
+        <button class="btn-muted" onclick="verTodosLosMeses()">Todos los meses</button>
+        <button class="btn-outline" onclick="descargarPDF('compra')">PDF Compras</button>
+        <button class="btn-primary" onclick="descargarPDF('todos')">PDF Completo</button>
+        {% if es_admin %}
+          <button class="btn-muted" onclick="abrirModalUsuarios()">Usuarios</button>
+        {% endif %}
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi">
+        <small>Total Ventas</small>
+        <strong id="kpiVentas" style="color: var(--green);">Gs. 0</strong>
+        <div class="sub" id="kpiVentasSub">0 comprobantes | Débito IVA: Gs. 0</div>
+      </div>
+      <div class="kpi">
+        <small>Total Compras</small>
+        <strong id="kpiCompras" style="color: var(--red);">Gs. 0</strong>
+        <div class="sub" id="kpiComprasSub">0 comprobantes | Crédito IVA: Gs. 0</div>
+      </div>
+      <div class="kpi">
+        <small>Balance Neto (Ventas − Compras)</small>
+        <strong id="kpiBalance">Gs. 0</strong>
+        <div class="sub">Resultado del período seleccionado</div>
+      </div>
+      <div class="kpi">
+        <small id="kpiIvaTitulo">Control IVA (Débito − Crédito)</small>
+        <strong id="kpiIva" style="color: var(--amber);">Gs. 0</strong>
+        <div class="sub" id="kpiIvaSub">IVA 10% + IVA 5%</div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="panel">
+        <h2>Nuevo Comprobante</h2>
+        <form id="formComprobante">
+          <input type="hidden" name="tipo" id="tipoInput" value="compra" />
+          <div class="tipo-switch">
+            <button type="button" id="btnCompra" class="tipo-btn active-compra" onclick="setTipo('compra')">Compra</button>
+            <button type="button" id="btnVenta" class="tipo-btn" onclick="setTipo('venta')">Venta</button>
+          </div>
+
+          <div class="ai-box">
+            <div class="field" style="margin-bottom: 0;">
+              <label style="color: var(--text); font-weight: 600;">Subir foto o PDF (lectura automática)</label>
+              <input type="file" name="imagen" id="imagenInput" accept="image/*,.pdf,application/pdf" onchange="leerFacturaIA()" />
+            </div>
+            <div class="ai-status" id="aiStatus">Seleccioná una imagen o PDF para autocompletar los datos.</div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>Fecha</label>
+              <input type="date" name="fecha" id="fechaInput" required />
+            </div>
+            <div class="field">
+              <label>N.º de Factura</label>
+              <input type="text" name="nro_factura" id="nroFacturaInput" placeholder="001-001-0001234" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label id="lblEntidad">Proveedor</label>
+              <input type="text" name="entidad" id="entidadInput" required placeholder="Nombre o Razón Social" />
+            </div>
+            <div class="field">
+              <label>RUC</label>
+              <input type="text" name="ruc" id="rucInput" placeholder="80012345-6" />
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label>Grav. 10% (Gs.)</label>
+              <input type="number" name="gravada_10" id="g10" min="0" value="0" oninput="actualizarCalculo()" />
+            </div>
+            <div class="field">
+              <label>Grav. 5% (Gs.)</label>
+              <input type="number" name="gravada_5" id="g5" min="0" value="0" oninput="actualizarCalculo()" />
+            </div>
+            <div class="field">
+              <label>Exenta (Gs.)</label>
+              <input type="number" name="exenta" id="exenta" min="0" value="0" oninput="actualizarCalculo()" />
+            </div>
+          </div>
+
+          <div class="calc-box">
+            <span>Total: <b id="prevTotal">Gs. 0</b></span>
+            <span>IVA 10%: <b id="prevIva10">Gs. 0</b></span>
+            <span>IVA 5%: <b id="prevIva5">Gs. 0</b></span>
+          </div>
+
+          <div class="field">
+            <label>Observación (opcional)</label>
+            <input type="text" name="observacion" id="obsInput" placeholder="Ej: Combustible, insumos, servicio..." />
+          </div>
+
+          <button type="submit" class="btn-green" style="width: 100%; padding: 11px;">Guardar Comprobante</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="tabs">
+          <div class="tab-group">
+            <button class="tab active" data-tipo="todos" onclick="cambiarTab('todos', this)">Todos</button>
+            <button class="tab" data-tipo="compra" onclick="cambiarTab('compra', this)">Compras</button>
+            <button class="tab" data-tipo="venta" onclick="cambiarTab('venta', this)">Ventas</button>
+          </div>
+          <input type="text" id="buscador" placeholder="Buscar proveedor, cliente o n.º..." oninput="renderTabla()" />
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Proveedor / Cliente</th>
+                <th class="num">Exenta</th>
+                <th class="num">IVA</th>
+                <th class="num">Total</th>
+                <th>Archivo</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tbodyComprobantes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modalImg" onclick="cerrarModal()">
+    <div class="modal-content" style="text-align:center;" onclick="event.stopPropagation()">
+      <img id="imgPreview" src="" alt="Factura" />
+      <div style="margin-top: 10px;">
+        <button class="btn-primary" onclick="cerrarModal()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  {% if es_admin %}
+  <div class="modal" id="modalUsuarios" onclick="cerrarModalUsuarios()">
+    <div class="modal-content" style="width: 100%; max-width: 520px;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:1.15rem;">Perfiles independientes</h2>
+        <button class="btn-muted" style="padding:5px 10px;" onclick="cerrarModalUsuarios()">✕</button>
+      </div>
+
+      <form id="formUsuario" style="margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--border);">
+        <div class="grid-2">
+          <div class="field">
+            <label>Nombre del perfil</label>
+            <input type="text" id="uNombre" required placeholder="Ej: Juegos Patri / Edgar" />
+          </div>
+          <div class="field">
+            <label>Usuario para login</label>
+            <input type="text" id="uUsername" required placeholder="ej: edgar" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Contraseña</label>
+          <input type="password" id="uPassword" required minlength="4" placeholder="Mínimo 4 caracteres" />
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;">Crear Perfil</button>
+      </form>
+
+      <div id="listaUsuarios"></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <script>
+    let comprobantesCache = [];
+    let tabActual = "todos";
+
+    const gs = (n) => "Gs. " + Math.round(Number(n || 0)).toLocaleString("es-PY");
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+    const hoy = new Date();
+    const yyyy = hoy.getFullYear();
+    const mm = String(hoy.getMonth() + 1).padStart(2, "0");
+    const dd = String(hoy.getDate()).padStart(2, "0");
+    document.getElementById("fechaInput").value = `${yyyy}-${mm}-${dd}`;
+    document.getElementById("filtroMes").value = `${yyyy}-${mm}`;
+    document.getElementById("filtroMes").addEventListener("change", cargarDatos);
+
+    function verTodosLosMeses() {
+      document.getElementById("filtroMes").value = "";
+      cargarDatos();
+    }
+
+    function setTipo(tipo) {
+      document.getElementById("tipoInput").value = tipo;
+      document.getElementById("btnCompra").className = "tipo-btn" + (tipo === "compra" ? " active-compra" : "");
+      document.getElementById("btnVenta").className = "tipo-btn" + (tipo === "venta" ? " active-venta" : "");
+      document.getElementById("lblEntidad").textContent = tipo === "compra" ? "Proveedor" : "Cliente";
+    }
+
+    async function leerFacturaIA() {
+      const fileInput = document.getElementById("imagenInput");
+      const statusEl = document.getElementById("aiStatus");
+      if (!fileInput.files.length) return;
+
+      statusEl.style.color = "var(--amber)";
+      statusEl.textContent = "Leyendo comprobante con IA...";
+
+      const fd = new FormData();
+      fd.append("archivo", fileInput.files[0]);
+      fd.append("tipo", document.getElementById("tipoInput").value);
+
+      try {
+        const res = await fetch("/api/facturas/leer-factura", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.style.color = "var(--red)";
+          statusEl.textContent = data.error || "No se pudo leer automáticamente.";
+          return;
+        }
+        const d = data.datos;
+        if (d.fecha) document.getElementById("fechaInput").value = d.fecha;
+        if (d.entidad) document.getElementById("entidadInput").value = d.entidad;
+        if (d.ruc) document.getElementById("rucInput").value = d.ruc;
+        if (d.nro_factura) document.getElementById("nroFacturaInput").value = d.nro_factura;
+        document.getElementById("g10").value = d.gravada_10 || 0;
+        document.getElementById("g5").value = d.gravada_5 || 0;
+        document.getElementById("exenta").value = d.exenta || 0;
+        if (d.observacion) document.getElementById("obsInput").value = d.observacion;
+        actualizarCalculo();
+        statusEl.style.color = "var(--green)";
+        statusEl.textContent = `Datos cargados con ${data.motor || "IA"}. Verificá y presioná Guardar.`;
+      } catch {
+        statusEl.style.color = "var(--red)";
+        statusEl.textContent = "Error de conexión al leer el comprobante.";
+      }
+    }
+
+    function actualizarCalculo() {
+      const g10 = Number(document.getElementById("g10").value || 0);
+      const g5 = Number(document.getElementById("g5").value || 0);
+      const ex = Number(document.getElementById("exenta").value || 0);
+      document.getElementById("prevTotal").textContent = gs(g10 + g5 + ex);
+      document.getElementById("prevIva10").textContent = gs(g10 > 0 ? Math.round(g10 / 11) : 0);
+      document.getElementById("prevIva5").textContent = gs(g5 > 0 ? Math.round(g5 / 21) : 0);
+    }
+
+    function cambiarTab(tipo, btn) {
+      tabActual = tipo;
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      btn.classList.add("active");
+      cargarDatos();
+    }
+
+    async function cargarDatos() {
+      const mes = document.getElementById("filtroMes").value;
+      const res = await fetch(`/api/facturas/comprobantes?mes=${encodeURIComponent(mes)}&tipo=${tabActual}`);
+      if (res.status === 401) { window.location.href = "/"; return; }
+      const data = await res.json();
+      comprobantesCache = data.comprobantes;
+
+      const r = data.resumen;
+      document.getElementById("kpiVentas").textContent = gs(r.total_ventas);
+      document.getElementById("kpiVentasSub").textContent = `${r.cant_ventas} comprobantes | Débito IVA: ${gs(r.debito_fiscal)}`;
+      document.getElementById("kpiCompras").textContent = gs(r.total_compras);
+      document.getElementById("kpiComprasSub").textContent = `${r.cant_compras} comprobantes | Crédito IVA: ${gs(r.credito_fiscal)}`;
+
+      const balEl = document.getElementById("kpiBalance");
+      balEl.textContent = gs(r.balance_neto);
+      balEl.style.color = r.balance_neto >= 0 ? "var(--green)" : "var(--red)";
+
+      const ivaEl = document.getElementById("kpiIva");
+      const ivaTit = document.getElementById("kpiIvaTitulo");
+      if (r.saldo_iva >= 0) {
+        ivaTit.textContent = "IVA a Pagar (Débito > Crédito)";
+        ivaEl.textContent = gs(r.saldo_iva);
+        ivaEl.style.color = "var(--amber)";
+      } else {
+        ivaTit.textContent = "Saldo IVA a Favor (Crédito > Débito)";
+        ivaEl.textContent = gs(Math.abs(r.saldo_iva));
+        ivaEl.style.color = "var(--accent)";
+      }
+      renderTabla();
+    }
+
+    function renderTabla() {
+      const q = document.getElementById("buscador").value.toLowerCase().trim();
+      const filtrados = comprobantesCache.filter((c) =>
+        `${c.entidad} ${c.ruc} ${c.nro_factura} ${c.observacion}`.toLowerCase().includes(q)
+      );
+      const tbody = document.getElementById("tbodyComprobantes");
+      if (!filtrados.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:24px;">Sin comprobantes en este período.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtrados.map((c) => {
+        const ivaTotal = c.iva_10 + c.iva_5;
+        const badge = c.tipo === "compra"
+          ? `<span class="badge b-compra">COMPRA</span>`
+          : `<span class="badge b-venta">VENTA</span>`;
+        let btnArchivo = `<span style="color:var(--muted); font-size:0.8rem;">—</span>`;
+        if (c.imagen) {
+          if (c.imagen.toLowerCase().endsWith(".pdf")) {
+            btnArchivo = `<button class="btn-outline" style="padding:4px 8px; font-size:0.78rem;" onclick="window.open('/facturas/uploads/${encodeURIComponent(c.imagen)}', '_blank')">PDF</button>`;
+          } else {
+            btnArchivo = `<button class="btn-outline" style="padding:4px 8px; font-size:0.78rem;" onclick="verFoto('/facturas/uploads/${encodeURIComponent(c.imagen)}')">Foto</button>`;
+          }
+        }
+        return `
+          <tr>
+            <td style="white-space:nowrap;">${esc(c.fecha)}</td>
+            <td>${badge}</td>
+            <td>
+              <b>${esc(c.entidad)}</b><br/>
+              <small style="color:var(--muted);">${esc(c.nro_factura || "Sin n.º")} ${c.ruc ? "· RUC " + esc(c.ruc) : ""}</small>
+            </td>
+            <td class="num" style="color:var(--muted);">${c.exenta > 0 ? gs(c.exenta) : "—"}</td>
+            <td class="num" style="color:var(--muted);">${ivaTotal > 0 ? gs(ivaTotal) : "—"}</td>
+            <td class="num"><b>${gs(c.total)}</b></td>
+            <td>${btnArchivo}</td>
+            <td><button class="btn-danger" onclick="eliminar(${c.id})">✕</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("formComprobante").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const fechaGuardada = formData.get("fecha") || "";
+      const res = await fetch("/api/facturas/comprobantes", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "Error al guardar"); return; }
+
+      const filtroMesEl = document.getElementById("filtroMes");
+      if (filtroMesEl.value && fechaGuardada.length >= 7) {
+        filtroMesEl.value = fechaGuardada.slice(0, 7);
+      }
+      e.target.reset();
+      document.getElementById("fechaInput").value = `${yyyy}-${mm}-${dd}`;
+      setTipo(formData.get("tipo"));
+      actualizarCalculo();
+      document.getElementById("aiStatus").style.color = "var(--accent)";
+      document.getElementById("aiStatus").textContent = "Seleccioná una imagen o PDF para autocompletar los datos.";
+      cargarDatos();
+    });
+
+    async function eliminar(id) {
+      if (!confirm("¿Eliminar este comprobante y su archivo?")) return;
+      await fetch(`/api/facturas/comprobantes/${id}`, { method: "DELETE" });
+      cargarDatos();
+    }
+
+    function verFoto(url) {
+      document.getElementById("imgPreview").src = url;
+      document.getElementById("modalImg").classList.add("open");
+    }
+
+    function cerrarModal() {
+      document.getElementById("modalImg").classList.remove("open");
+    }
+
+    function descargarPDF(tipo) {
+      const mes = document.getElementById("filtroMes").value;
+      window.location.href = `/facturas/exportar-pdf?mes=${encodeURIComponent(mes)}&tipo=${tipo}`;
+    }
+
+    async function abrirModalUsuarios() {
+      document.getElementById("modalUsuarios").classList.add("open");
+      await cargarUsuarios();
+    }
+
+    function cerrarModalUsuarios() {
+      document.getElementById("modalUsuarios").classList.remove("open");
+    }
+
+    async function cargarUsuarios() {
+      const res = await fetch("/api/facturas/usuarios");
+      const data = await res.json();
+      const cont = document.getElementById("listaUsuarios");
+      cont.innerHTML = data.usuarios.map((u) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border);">
+          <div>
+            <b>${esc(u.nombre)}</b> <small style="color:var(--muted);">(@${esc(u.username)})</small>
+            ${u.es_admin ? `<span class="badge b-venta" style="margin-left:6px;">Admin</span>` : ""}
+          </div>
+          ${!u.es_admin ? `<button class="btn-danger" onclick="eliminarUsuario(${u.id})">Eliminar</button>` : ""}
+        </div>
+      `).join("");
+    }
+
+    const formU = document.getElementById("formUsuario");
+    if (formU) {
+      formU.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const res = await fetch("/api/facturas/usuarios", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nombre: document.getElementById("uNombre").value,
+            username: document.getElementById("uUsername").value,
+            password: document.getElementById("uPassword").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) { alert(data.error || "Error al crear usuario"); return; }
+        formU.reset();
+        cargarUsuarios();
+      });
+    }
+
+    async function eliminarUsuario(id) {
+      if (!confirm("¿Eliminar este perfil y TODAS sus facturas?")) return;
+      const res = await fetch(`/api/facturas/usuarios/${id}`, { method: "DELETE" });
+      if (!res.ok) { const d = await res.json(); alert(d.error || "Error"); return; }
+      cargarUsuarios();
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>
