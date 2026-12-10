@@ -31,7 +31,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import Column, DateTime, Integer, String, inspect, text
 from sqlalchemy.orm import Session
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .database import engine, Base, get_db, SessionLocal
 from .models import Cliente, Licencia, Venta, AuditoriaLog
@@ -119,6 +119,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "medysis2026")
 ADMIN_PIN = os.getenv("ADMIN_PIN", "2026")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "medysis-secret-key-change-in-prod")
 COOKIE_NAME = "medysis_session"
+FACTURAS_COOKIE_NAME = "medysis_facturas_session"
 
 CARGAR_DEMO = os.getenv("CARGAR_DEMO", "true").lower() == "true"
 EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
@@ -162,6 +163,30 @@ def _sesion_valida(request: Request) -> Optional[str]:
         if int(data.get("exp", 0)) < int(time.time()):
             return None
         return data.get("u")
+    except Exception:
+        return None
+
+
+def _crear_token_facturas(usuario_id: int, username: str) -> str:
+    payload = {"uid": usuario_id, "u": username, "exp": int(time.time()) + 60 * 60 * 24 * 7}
+    raw = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
+    firma = hmac.new(SESSION_SECRET.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{raw}.{firma}"
+
+
+def _sesion_facturas_valida(request: Request) -> Optional[dict]:
+    token = request.cookies.get(FACTURAS_COOKIE_NAME)
+    if not token or "." not in token:
+        return None
+    raw, firma = token.split(".", 1)
+    esperada = hmac.new(SESSION_SECRET.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(firma, esperada):
+        return None
+    try:
+        data = json.loads(base64.urlsafe_b64decode(raw.encode("utf-8")).decode("utf-8"))
+        if int(data.get("exp", 0)) < int(time.time()):
+            return None
+        return data
     except Exception:
         return None
 
@@ -236,7 +261,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.4.1",
+    version="3.4.2",
     lifespan=lifespan,
 )
 
@@ -1143,27 +1168,110 @@ def _facturas_obtener_resumen_y_lista(db: Session, usuario_id: int, mes: Optiona
 
 
 def _facturas_usuario_actual(request: Request, db: Session) -> FacturaUsuario:
-    usuario_sesion = requerir_acceso(request)
-    uname = usuario_sesion.strip().lower()
+    ses_fac = _sesion_facturas_valida(request)
+    if ses_fac and ses_fac.get("uid"):
+        u = db.query(FacturaUsuario).filter(FacturaUsuario.id == int(ses_fac["uid"])).first()
+        if u:
+            return u
+
+    usuario_medysis = _sesion_valida(request)
+    if usuario_medysis:
+        uname = usuario_medysis.strip().lower()
+        u = db.query(FacturaUsuario).filter(FacturaUsuario.username == uname).first()
+        if not u:
+            u = FacturaUsuario(
+                username=uname,
+                nombre=EMPRESA_NOMBRE,
+                password_hash=generate_password_hash(ADMIN_PASSWORD),
+                es_admin=1,
+            )
+            db.add(u)
+            db.commit()
+            db.refresh(u)
+        return u
+
+    raise HTTPException(status_code=401, detail="Debes iniciar sesión en Facturas")
+
+
+@app.get("/facturas/login", response_class=HTMLResponse)
+def vista_facturas_login(request: Request, db: Session = Depends(get_db)):
+    try:
+        _facturas_usuario_actual(request, db)
+        return RedirectResponse(url="/facturas", status_code=302)
+    except HTTPException:
+        pass
+    return HTMLResponse(
+        """
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+          <meta charset="UTF-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <title>Ingresar — Control de Facturas</title>
+          <style>
+            body { margin:0; background:#0b1120; color:#f8fafc; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
+            .card { background:#111827; border:1px solid #334155; border-radius:14px; padding:26px; width:100%; max-width:360px; }
+            h1 { margin:0 0 8px 0; font-size:1.25rem; }
+            p { margin:0 0 18px 0; color:#94a3b8; font-size:0.88rem; }
+            label { display:block; font-size:0.82rem; color:#94a3b8; margin-bottom:4px; }
+            input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; margin-bottom:12px; }
+            button { width:100%; padding:11px; border:none; border-radius:8px; background:#38bdf8; color:#0b1120; font-weight:700; cursor:pointer; }
+          </style>
+        </head>
+        <body>
+          <form class="card" method="post" action="/facturas/login">
+            <h1>Control de Facturas</h1>
+            <p>Ingresá con tu usuario creado (ej: patricia, leticia)</p>
+            <label>Usuario</label>
+            <input type="text" name="username" required autofocus />
+            <label>Contraseña</label>
+            <input type="password" name="password" required />
+            <button type="submit">Entrar a Facturas</button>
+          </form>
+        </body>
+        </html>
+        """
+    )
+
+
+@app.post("/facturas/login")
+def procesar_facturas_login(
+    username: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    uname = username.strip().lower()
     u = db.query(FacturaUsuario).filter(FacturaUsuario.username == uname).first()
-    if not u:
-        u = FacturaUsuario(
-            username=uname,
-            nombre=EMPRESA_NOMBRE,
-            password_hash=generate_password_hash(ADMIN_PASSWORD),
-            es_admin=1,
+    if not u or not check_password_hash(u.password_hash, password):
+        return HTMLResponse(
+            "<p style='font-family:sans-serif;padding:24px;background:#0b1120;color:#fca5a5;'>Usuario o contraseña incorrectos. <a href='/facturas/login' style='color:#38bdf8;'>Volver</a></p>",
+            status_code=401,
         )
-        db.add(u)
-        db.commit()
-        db.refresh(u)
-    return u
+    resp = RedirectResponse(url="/facturas", status_code=302)
+    resp.set_cookie(
+        key=FACTURAS_COOKIE_NAME,
+        value=_crear_token_facturas(u.id, u.username),
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
+    return resp
+
+
+@app.get("/facturas/logout")
+def cerrar_sesion_facturas():
+    resp = RedirectResponse(url="/facturas/login", status_code=302)
+    resp.delete_cookie(key=FACTURAS_COOKIE_NAME, path="/")
+    return resp
 
 
 @app.get("/facturas", response_class=HTMLResponse)
 def vista_facturas(request: Request, db: Session = Depends(get_db)):
-    if not _sesion_valida(request):
-        return RedirectResponse(url="/", status_code=302)
-    u = _facturas_usuario_actual(request, db)
+    try:
+        u = _facturas_usuario_actual(request, db)
+    except HTTPException:
+        return RedirectResponse(url="/facturas/login", status_code=302)
     return templates.TemplateResponse(
         request=request,
         name="facturas/index.html",
