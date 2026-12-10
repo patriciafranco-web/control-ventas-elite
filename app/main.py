@@ -48,8 +48,9 @@ from .seed import poblar_datos_demo
 try:
     from pillow_heif import register_heif_opener
     register_heif_opener()
+    HEIF_SOPORTADO = True
 except ImportError:
-    pass
+    HEIF_SOPORTADO = False
 
 
 class FacturaUsuario(Base):
@@ -261,7 +262,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.4.2",
+    version="3.4.3",
     lifespan=lifespan,
 )
 
@@ -1028,6 +1029,9 @@ def _facturas_preparar_ia(raw_bytes: bytes, filename: str, mimetype: str):
     if ext == ".pdf" or mimetype == "application/pdf":
         return raw_bytes, "application/pdf"
 
+    if ext in (".heic", ".heif") and not HEIF_SOPORTADO:
+        raise ValueError("El formato HEIC no es compatible en este servidor; subí la foto en JPG o PDF.")
+
     img = Image.open(io.BytesIO(raw_bytes))
     img = ImageOps.exif_transpose(img)
     if img.mode in ("RGBA", "P", "LA"):
@@ -1085,6 +1089,9 @@ def _facturas_guardar_archivo(raw_bytes: bytes, filename: str, mimetype: str) ->
         with open(os.path.join(UPLOAD_FACTURAS_DIR, nombre), "wb") as f:
             f.write(raw_bytes)
         return nombre
+
+    if ext in (".heic", ".heif") and not HEIF_SOPORTADO:
+        raise ValueError("El formato HEIC no es compatible en este servidor; subí la foto en JPG o PDF.")
 
     nombre = f"{base_name}.jpg"
     img = Image.open(io.BytesIO(raw_bytes))
