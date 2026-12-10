@@ -31,7 +31,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import Column, DateTime, Integer, String, inspect, text
 from sqlalchemy.orm import Session
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 
 from .database import engine, Base, get_db, SessionLocal
 from .models import Cliente, Licencia, Venta, AuditoriaLog
@@ -50,68 +50,6 @@ try:
     register_heif_opener()
 except ImportError:
     pass
-
-Base.metadata.create_all(bind=engine)
-
-
-def asegurar_columnas_db():
-    """Agrega columnas nuevas sin borrar datos existentes en Render/SQLite."""
-    inspector = inspect(engine)
-    if "licencias" not in inspector.get_table_names():
-        return
-    cols = {c["name"] for c in inspector.get_columns("licencias")}
-    with engine.begin() as conn:
-        if "canon_mensual" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN canon_mensual FLOAT DEFAULT 0"))
-        if "saldo_pendiente" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN saldo_pendiente FLOAT DEFAULT 0"))
-        if "dias_ciclo" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN dias_ciclo INTEGER DEFAULT 30"))
-
-    db = SessionLocal()
-    try:
-        for lic in db.query(Licencia).all():
-            duracion = (lic.fecha_vencimiento - (lic.fecha_inicio or date.today())).days
-            if (lic.canon_mensual or 0) == 0 and (lic.monto_referencia or 0) > 0:
-                if duracion <= 45:
-                    lic.canon_mensual = lic.monto_referencia
-                    lic.dias_ciclo = 30
-                else:
-                    lic.canon_mensual = 0.0
-                    lic.dias_ciclo = 365 if duracion <= 400 else 3650
-        db.commit()
-    finally:
-        db.close()
-
-
-asegurar_columnas_db()
-
-ADMIN_USER = os.getenv("ADMIN_USER", "admin")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "medysis2026")
-ADMIN_PIN = os.getenv("ADMIN_PIN", "2026")
-SESSION_SECRET = os.getenv("SESSION_SECRET", "medysis-secret-key-change-in-prod")
-COOKIE_NAME = "medysis_session"
-
-CARGAR_DEMO = os.getenv("CARGAR_DEMO", "true").lower() == "true"
-EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
-EMPRESA_RUC = os.getenv("EMPRESA_RUC", "4775796-5")
-EMPRESA_LOGO = os.getenv("EMPRESA_LOGO", "/static/logo.png.jpeg")
-ALIAS_PAGO = os.getenv("ALIAS_PAGO", "")
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
-os.makedirs(DATA_DIR, exist_ok=True)
-UPLOAD_FACTURAS_DIR = os.path.join(DATA_DIR, "uploads_facturas")
-os.makedirs(UPLOAD_FACTURAS_DIR, exist_ok=True)
-
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-
-CLAUDE_CANDIDATES = [
-    "claude-sonnet-5-5",
-    "claude-sonnet-4-6",
-    "claude-haiku-4-5-20251001",
-]
 
 
 class FacturaUsuario(Base):
@@ -144,6 +82,64 @@ class FacturaComprobante(Base):
     observacion = Column(String(255), default="")
     imagen = Column(String(255), default="")
     creado_en = Column(DateTime, default=datetime.utcnow)
+
+
+def asegurar_columnas_db():
+    """Agrega columnas nuevas sin borrar datos existentes en Render/SQLite."""
+    inspector = inspect(engine)
+    if "licencias" not in inspector.get_table_names():
+        return
+    cols = {c["name"] for c in inspector.get_columns("licencias")}
+    with engine.begin() as conn:
+        if "canon_mensual" not in cols:
+            conn.execute(text("ALTER TABLE licencias ADD COLUMN canon_mensual FLOAT DEFAULT 0"))
+        if "saldo_pendiente" not in cols:
+            conn.execute(text("ALTER TABLE licencias ADD COLUMN saldo_pendiente FLOAT DEFAULT 0"))
+        if "dias_ciclo" not in cols:
+            conn.execute(text("ALTER TABLE licencias ADD COLUMN dias_ciclo INTEGER DEFAULT 30"))
+
+    db = SessionLocal()
+    try:
+        for lic in db.query(Licencia).all():
+            duracion = (lic.fecha_vencimiento - (lic.fecha_inicio or date.today())).days
+            if (lic.canon_mensual or 0) == 0 and (lic.monto_referencia or 0) > 0:
+                if duracion <= 45:
+                    lic.canon_mensual = lic.monto_referencia
+                    lic.dias_ciclo = 30
+                else:
+                    lic.canon_mensual = 0.0
+                    lic.dias_ciclo = 365 if duracion <= 400 else 3650
+        db.commit()
+    finally:
+        db.close()
+
+
+ADMIN_USER = os.getenv("ADMIN_USER", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "medysis2026")
+ADMIN_PIN = os.getenv("ADMIN_PIN", "2026")
+SESSION_SECRET = os.getenv("SESSION_SECRET", "medysis-secret-key-change-in-prod")
+COOKIE_NAME = "medysis_session"
+
+CARGAR_DEMO = os.getenv("CARGAR_DEMO", "true").lower() == "true"
+EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
+EMPRESA_RUC = os.getenv("EMPRESA_RUC", "4775796-5")
+EMPRESA_LOGO = os.getenv("EMPRESA_LOGO", "/static/logo.png.jpeg")
+ALIAS_PAGO = os.getenv("ALIAS_PAGO", "")
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
+os.makedirs(DATA_DIR, exist_ok=True)
+UPLOAD_FACTURAS_DIR = os.path.join(DATA_DIR, "uploads_facturas")
+os.makedirs(UPLOAD_FACTURAS_DIR, exist_ok=True)
+
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+
+CLAUDE_CANDIDATES = [
+    "claude-sonnet-5-5",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5-20251001",
+]
 
 
 def _crear_token_sesion(usuario: str) -> str:
@@ -221,21 +217,26 @@ def _inicializar_facturas_db(db: Session):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
     try:
-        if CARGAR_DEMO:
-            poblar_datos_demo(db)
-        recalcular_estados_licencias(db)
-        _inicializar_facturas_db(db)
-    finally:
-        db.close()
+        Base.metadata.create_all(bind=engine)
+        asegurar_columnas_db()
+        db = SessionLocal()
+        try:
+            if CARGAR_DEMO:
+                poblar_datos_demo(db)
+            recalcular_estados_licencias(db)
+            _inicializar_facturas_db(db)
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"[STARTUP ERROR] {e}", flush=True)
+        raise
     yield
 
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.4.0",
+    version="3.4.1",
     lifespan=lifespan,
 )
 
@@ -1301,10 +1302,10 @@ async def leer_factura_endpoint(
       "observacion": "Resumen corto del concepto o productos principales (máx. 60 caracteres)"
     }}
     Reglas:
-    - Los montos gravada_10, gravada_5 y exenta deben ser números enteros en Guaraníes (sin puntos ni símbolos).
-    - En Paraguay, gravada_10 es el subtotal de la columna 10% (IVA incluido), gravada_5 es el subtotal de la columna 5% (IVA incluido), y exenta es el subtotal de la columna Exentas.
-    - Si la factura solo muestra un total general con IVA 10% sin discriminar, colocá ese total en gravada_10.
-    - No inventes datos que no estén en el documento.
+- Los montos gravada_10, gravada_5 y exenta deben ser números enteros en Guaraníes (sin puntos ni símbolos).
+- En Paraguay, gravada_10 es el subtotal de la columna 10% (IVA incluido), gravada_5 es el subtotal de la columna 5% (IVA incluido), y exenta es el subtotal de la columna Exentas.
+- Si la factura solo muestra un total general con IVA 10% sin discriminar, colocá ese total en gravada_10.
+- No inventes datos que no estén en el documento.
     """
 
     datos = None
