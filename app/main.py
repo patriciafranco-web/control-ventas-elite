@@ -6,17 +6,32 @@ import io
 import json
 import os
 import random
+import re
 import string
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from typing import Optional
-from fastapi import FastAPI, Depends, Request, Response, HTTPException, Header
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from xml.sax.saxutils import escape
+
+import anthropic
+from fastapi import FastAPI, Depends, File, Form, Request, Response, UploadFile, HTTPException, Header
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import inspect, text
+from google import genai
+from google.genai import types
+from PIL import Image, ImageOps
+from pypdf import PdfReader, PdfWriter
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from sqlalchemy import Column, DateTime, Integer, String, inspect, text
 from sqlalchemy.orm import Session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .database import engine, Base, get_db, SessionLocal
 from .models import Cliente, Licencia, Venta, AuditoriaLog
@@ -29,6 +44,12 @@ from .schemas import (
     LicenciaHeartbeatRequest,
 )
 from .seed import poblar_datos_demo
+
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
 
 Base.metadata.create_all(bind=engine)
 
@@ -76,6 +97,53 @@ EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
 EMPRESA_RUC = os.getenv("EMPRESA_RUC", "4775796-5")
 EMPRESA_LOGO = os.getenv("EMPRESA_LOGO", "/static/logo.png.jpeg")
 ALIAS_PAGO = os.getenv("ALIAS_PAGO", "")
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
+os.makedirs(DATA_DIR, exist_ok=True)
+UPLOAD_FACTURAS_DIR = os.path.join(DATA_DIR, "uploads_facturas")
+os.makedirs(UPLOAD_FACTURAS_DIR, exist_ok=True)
+
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+
+CLAUDE_CANDIDATES = [
+    "claude-sonnet-5-5",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5-20251001",
+]
+
+
+class FacturaUsuario(Base):
+    __tablename__ = "facturas_usuarios"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(80), unique=True, index=True, nullable=False)
+    nombre = Column(String(120), nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    es_admin = Column(Integer, default=0)
+    creado_en = Column(DateTime, default=datetime.utcnow)
+
+
+class FacturaComprobante(Base):
+    __tablename__ = "facturas_comprobantes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, nullable=False, default=1, index=True)
+    tipo = Column(String(20), nullable=False)
+    fecha = Column(String(20), nullable=False)
+    entidad = Column(String(180), nullable=False)
+    ruc = Column(String(50), default="")
+    nro_factura = Column(String(80), default="")
+    gravada_10 = Column(Integer, default=0)
+    gravada_5 = Column(Integer, default=0)
+    exenta = Column(Integer, default=0)
+    iva_10 = Column(Integer, default=0)
+    iva_5 = Column(Integer, default=0)
+    total = Column(Integer, default=0)
+    observacion = Column(String(255), default="")
+    imagen = Column(String(255), default="")
+    creado_en = Column(DateTime, default=datetime.utcnow)
 
 
 def _crear_token_sesion(usuario: str) -> str:
@@ -137,13 +205,29 @@ def recalcular_estados_licencias(db: Session):
     db.commit()
 
 
+def _inicializar_facturas_db(db: Session):
+    existe = db.query(FacturaUsuario).count()
+    if existe == 0:
+        db.add(
+            FacturaUsuario(
+                username=ADMIN_USER.strip().lower(),
+                nombre=EMPRESA_NOMBRE,
+                password_hash=generate_password_hash(ADMIN_PASSWORD),
+                es_admin=1,
+            )
+        )
+        db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         if CARGAR_DEMO:
             poblar_datos_demo(db)
         recalcular_estados_licencias(db)
+        _inicializar_facturas_db(db)
     finally:
         db.close()
     yield
@@ -151,7 +235,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.3.0",
+    version="3.4.0",
     lifespan=lifespan,
 )
 
@@ -881,3 +965,651 @@ def limpiar_base_para_produccion(
     db.query(AuditoriaLog).delete()
     db.commit()
     return {"status": "ok", "mensaje": "Base limpiada. Listo para cargar clientes reales."}
+
+
+# =====================================================================
+# MÓDULO INTEGRADO: CONTROL DE FACTURAS & IVA (/facturas)
+# =====================================================================
+
+def _facturas_format_gs(valor: int) -> str:
+    return f"Gs. {int(round(valor)):,}".replace(",", ".")
+
+
+def _facturas_parse_int(val) -> int:
+    if val is None or val == "":
+        return 0
+    if isinstance(val, (int, float)):
+        return int(round(val))
+    limpio = str(val).replace(".", "").replace(",", "").strip()
+    return int(limpio) if limpio.isdigit() else 0
+
+
+def _facturas_extraer_json(texto: str) -> dict:
+    texto = texto.strip()
+    bloque = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", texto, re.DOTALL)
+    if bloque:
+        texto = bloque.group(1)
+    else:
+        inicio = texto.find("{")
+        fin = texto.rfind("}")
+        if inicio != -1 and fin != -1:
+            texto = texto[inicio : fin + 1]
+    return json.loads(texto)
+
+
+def _facturas_preparar_ia(raw_bytes: bytes, filename: str, mimetype: str):
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext == ".pdf" or mimetype == "application/pdf":
+        return raw_bytes, "application/pdf"
+
+    img = Image.open(io.BytesIO(raw_bytes))
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "P", "LA"):
+        fondo = Image.new("RGB", img.size, (255, 255, 255))
+        if img.mode == "P":
+            img = img.convert("RGBA")
+        fondo.paste(img, mask=img.split()[-1] if "A" in img.mode else None)
+        img = fondo
+    else:
+        img = img.convert("RGB")
+
+    img.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=85, optimize=True)
+    return out.getvalue(), "image/jpeg"
+
+
+def _facturas_leer_claude(raw_bytes: bytes, mime_type: str, prompt: str):
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+    b64_data = base64.standard_b64encode(raw_bytes).decode("utf-8")
+    media_block = (
+        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64_data}}
+        if mime_type == "application/pdf"
+        else {"type": "image", "source": {"type": "base64", "media_type": mime_type, "data": b64_data}}
+    )
+    errores = []
+    for modelo in CLAUDE_CANDIDATES:
+        try:
+            msg = client.messages.create(
+                model=modelo,
+                max_tokens=1024,
+                messages=[{"role": "user", "content": [media_block, {"type": "text", "text": prompt}]}],
+            )
+            return _facturas_extraer_json(msg.content[0].text), modelo
+        except Exception as e:
+            errores.append(f"{modelo}: {e}")
+    raise RuntimeError(" | ".join(errores))
+
+
+def _facturas_leer_gemini(raw_bytes: bytes, mime_type: str, prompt: str):
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[types.Part.from_bytes(data=raw_bytes, mime_type=mime_type), prompt],
+        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
+    )
+    return _facturas_extraer_json(response.text)
+
+
+def _facturas_guardar_archivo(raw_bytes: bytes, filename: str, mimetype: str) -> str:
+    ext = os.path.splitext(filename or "")[1].lower()
+    base_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    if ext == ".pdf" or mimetype == "application/pdf":
+        nombre = f"{base_name}.pdf"
+        with open(os.path.join(UPLOAD_FACTURAS_DIR, nombre), "wb") as f:
+            f.write(raw_bytes)
+        return nombre
+
+    nombre = f"{base_name}.jpg"
+    img = Image.open(io.BytesIO(raw_bytes))
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "P", "LA"):
+        fondo = Image.new("RGB", img.size, (255, 255, 255))
+        if img.mode == "P":
+            img = img.convert("RGBA")
+        fondo.paste(img, mask=img.split()[-1] if "A" in img.mode else None)
+        img = fondo
+    else:
+        img = img.convert("RGB")
+
+    img.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    img.save(os.path.join(UPLOAD_FACTURAS_DIR, nombre), "JPEG", quality=82, optimize=True)
+    return nombre
+
+
+def _facturas_obtener_resumen_y_lista(db: Session, usuario_id: int, mes: Optional[str] = None, tipo: str = "todos"):
+    q = db.query(FacturaComprobante).filter(FacturaComprobante.usuario_id == usuario_id)
+    q_kpi = db.query(FacturaComprobante).filter(FacturaComprobante.usuario_id == usuario_id)
+
+    if mes:
+        q = q.filter(FacturaComprobante.fecha.startswith(mes))
+        q_kpi = q_kpi.filter(FacturaComprobante.fecha.startswith(mes))
+    if tipo in ("compra", "venta"):
+        q = q.filter(FacturaComprobante.tipo == tipo)
+
+    rows_obj = q.order_by(FacturaComprobante.fecha.desc(), FacturaComprobante.id.desc()).all()
+    all_obj = q_kpi.all()
+
+    rows = [
+        {
+            "id": r.id,
+            "usuario_id": r.usuario_id,
+            "tipo": r.tipo,
+            "fecha": r.fecha,
+            "entidad": r.entidad,
+            "ruc": r.ruc or "",
+            "nro_factura": r.nro_factura or "",
+            "gravada_10": r.gravada_10 or 0,
+            "gravada_5": r.gravada_5 or 0,
+            "exenta": r.exenta or 0,
+            "iva_10": r.iva_10 or 0,
+            "iva_5": r.iva_5 or 0,
+            "total": r.total or 0,
+            "observacion": r.observacion or "",
+            "imagen": r.imagen or "",
+        }
+        for r in rows_obj
+    ]
+
+    compras = [r for r in all_obj if r.tipo == "compra"]
+    ventas = [r for r in all_obj if r.tipo == "venta"]
+
+    total_compras = sum(r.total or 0 for r in compras)
+    total_ventas = sum(r.total or 0 for r in ventas)
+    iva_compras_10 = sum(r.iva_10 or 0 for r in compras)
+    iva_compras_5 = sum(r.iva_5 or 0 for r in compras)
+    credito_fiscal = iva_compras_10 + iva_compras_5
+
+    iva_ventas_10 = sum(r.iva_10 or 0 for r in ventas)
+    iva_ventas_5 = sum(r.iva_5 or 0 for r in ventas)
+    debito_fiscal = iva_ventas_10 + iva_ventas_5
+
+    resumen = {
+        "total_compras": total_compras,
+        "total_ventas": total_ventas,
+        "balance_neto": total_ventas - total_compras,
+        "cant_compras": len(compras),
+        "cant_ventas": len(ventas),
+        "iva_compras_10": iva_compras_10,
+        "iva_compras_5": iva_compras_5,
+        "credito_fiscal": credito_fiscal,
+        "iva_ventas_10": iva_ventas_10,
+        "iva_ventas_5": iva_ventas_5,
+        "debito_fiscal": debito_fiscal,
+        "saldo_iva": debito_fiscal - credito_fiscal,
+    }
+    return rows, resumen
+
+
+def _facturas_usuario_actual(request: Request, db: Session) -> FacturaUsuario:
+    usuario_sesion = requerir_acceso(request)
+    uname = usuario_sesion.strip().lower()
+    u = db.query(FacturaUsuario).filter(FacturaUsuario.username == uname).first()
+    if not u:
+        u = FacturaUsuario(
+            username=uname,
+            nombre=EMPRESA_NOMBRE,
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            es_admin=1,
+        )
+        db.add(u)
+        db.commit()
+        db.refresh(u)
+    return u
+
+
+@app.get("/facturas", response_class=HTMLResponse)
+def vista_facturas(request: Request, db: Session = Depends(get_db)):
+    if not _sesion_valida(request):
+        return RedirectResponse(url="/", status_code=302)
+    u = _facturas_usuario_actual(request, db)
+    return templates.TemplateResponse(
+        request=request,
+        name="facturas/index.html",
+        context={"usuario_nombre": u.nombre, "es_admin": bool(u.es_admin)},
+    )
+
+
+@app.get("/facturas/uploads/{filename}")
+def ver_archivo_factura(request: Request, filename: str, db: Session = Depends(get_db)):
+    u = _facturas_usuario_actual(request, db)
+    safe_name = os.path.basename(filename)
+    row = (
+        db.query(FacturaComprobante)
+        .filter(FacturaComprobante.imagen == safe_name, FacturaComprobante.usuario_id == u.id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    ruta = os.path.join(UPLOAD_FACTURAS_DIR, safe_name)
+    if not os.path.exists(ruta):
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+
+    media = "application/pdf" if safe_name.lower().endswith(".pdf") else "image/jpeg"
+    with open(ruta, "rb") as f:
+        return Response(content=f.read(), media_type=media)
+
+
+@app.get("/api/facturas/usuarios")
+def listar_usuarios_facturas(request: Request, db: Session = Depends(get_db)):
+    u = _facturas_usuario_actual(request, db)
+    if not u.es_admin:
+        raise HTTPException(status_code=403, detail="Acceso solo para administrador")
+    rows = db.query(FacturaUsuario).order_by(FacturaUsuario.id.asc()).all()
+    return {
+        "usuarios": [
+            {
+                "id": r.id,
+                "username": r.username,
+                "nombre": r.nombre,
+                "es_admin": r.es_admin,
+                "creado_en": r.creado_en.isoformat() if r.creado_en else "",
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/facturas/usuarios")
+async def crear_usuario_facturas(request: Request, db: Session = Depends(get_db)):
+    u = _facturas_usuario_actual(request, db)
+    if not u.es_admin:
+        raise HTTPException(status_code=403, detail="Acceso solo para administrador")
+
+    data = await request.json()
+    username = str(data.get("username") or "").strip().lower()
+    nombre = str(data.get("nombre") or "").strip()
+    password = str(data.get("password") or "").strip()
+    es_admin = 1 if data.get("es_admin") else 0
+
+    if not username or not nombre or len(password) < 4:
+        return JSONResponse(status_code=400, content={"error": "Completá nombre, usuario y contraseña (mín. 4 caracteres)"})
+
+    if db.query(FacturaUsuario).filter(FacturaUsuario.username == username).first():
+        return JSONResponse(status_code=400, content={"error": "Ese nombre de usuario ya existe"})
+
+    db.add(
+        FacturaUsuario(
+            username=username,
+            nombre=nombre,
+            password_hash=generate_password_hash(password),
+            es_admin=es_admin,
+        )
+    )
+    db.commit()
+    return JSONResponse(status_code=201, content={"ok": True})
+
+
+@app.delete("/api/facturas/usuarios/{uid}")
+def eliminar_usuario_facturas(uid: int, request: Request, db: Session = Depends(get_db)):
+    actual = _facturas_usuario_actual(request, db)
+    if not actual.es_admin:
+        raise HTTPException(status_code=403, detail="Acceso solo para administrador")
+    if uid == actual.id:
+        return JSONResponse(status_code=400, content={"error": "No podés eliminar tu propio usuario"})
+
+    comps = db.query(FacturaComprobante).filter(FacturaComprobante.usuario_id == uid).all()
+    for c in comps:
+        if c.imagen:
+            ruta = os.path.join(UPLOAD_FACTURAS_DIR, os.path.basename(c.imagen))
+            if os.path.exists(ruta):
+                os.remove(ruta)
+    db.query(FacturaComprobante).filter(FacturaComprobante.usuario_id == uid).delete()
+    db.query(FacturaUsuario).filter(FacturaUsuario.id == uid).delete()
+    db.commit()
+    return {"ok": True}
+
+
+@app.post("/api/facturas/leer-factura")
+async def leer_factura_endpoint(
+    request: Request,
+    archivo: UploadFile = File(...),
+    tipo: str = Form("compra"),
+    db: Session = Depends(get_db),
+):
+    _facturas_usuario_actual(request, db)
+    if not ANTHROPIC_API_KEY and not GEMINI_API_KEY:
+        return JSONResponse(status_code=500, content={"error": "Falta configurar ANTHROPIC_API_KEY o GEMINI_API_KEY"})
+
+    raw = await archivo.read()
+    if not raw:
+        return JSONResponse(status_code=400, content={"error": "Archivo vacío"})
+
+    try:
+        raw_bytes, mime_type = _facturas_preparar_ia(raw, archivo.filename or "", archivo.content_type or "")
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"error": f"No se pudo procesar la imagen: {e}"})
+
+    rol_entidad = (
+        "el EMISOR / PROVEEDOR (quien vende)"
+        if tipo.strip().lower() == "compra"
+        else "el CLIENTE / RECEPTOR (a quien se facturó)"
+    )
+
+    prompt = f"""
+    Sos un asistente contable experto en facturas de Paraguay (DNIT / SIFEN / facturas físicas y electrónicas).
+    Analizá el comprobante adjunto y devolvé ÚNICAMENTE un objeto JSON válido (sin texto adicional) con estas claves exactas:
+    {{
+      "fecha": "YYYY-MM-DD (si no se ve, cadena vacía)",
+      "entidad": "Nombre o Razón Social de {rol_entidad}",
+      "ruc": "RUC de {rol_entidad} (ej: 80012345-6)",
+      "nro_factura": "Número de factura (ej: 001-001-0001234)",
+      "gravada_10": 0,
+      "gravada_5": 0,
+      "exenta": 0,
+      "observacion": "Resumen corto del concepto o productos principales (máx. 60 caracteres)"
+    }}
+    Reglas:
+    - Los montos gravada_10, gravada_5 y exenta deben ser números enteros en Guaraníes (sin puntos ni símbolos).
+    - En Paraguay, gravada_10 es el subtotal de la columna 10% (IVA incluido), gravada_5 es el subtotal de la columna 5% (IVA incluido), y exenta es el subtotal de la columna Exentas.
+    - Si la factura solo muestra un total general con IVA 10% sin discriminar, colocá ese total en gravada_10.
+    - No inventes datos que no estén en el documento.
+    """
+
+    datos = None
+    motor_usado = ""
+    ultimo_error = ""
+
+    if ANTHROPIC_API_KEY:
+        try:
+            datos, modelo_usado = _facturas_leer_claude(raw_bytes, mime_type, prompt)
+            motor_usado = f"Claude ({modelo_usado})"
+        except Exception as e:
+            ultimo_error = f"Claude: {e}"
+
+    if datos is None and GEMINI_API_KEY:
+        try:
+            datos = _facturas_leer_gemini(raw_bytes, mime_type, prompt)
+            motor_usado = "Gemini (gemini-2.5-flash)"
+        except Exception as e:
+            ultimo_error = f"{ultimo_error} | Gemini: {e}".strip(" |")
+
+    if datos is None:
+        return JSONResponse(status_code=500, content={"error": f"No se pudo leer el comprobante ({ultimo_error})"})
+
+    return {
+        "ok": True,
+        "motor": motor_usado,
+        "datos": {
+            "fecha": str(datos.get("fecha") or "").strip(),
+            "entidad": str(datos.get("entidad") or "").strip(),
+            "ruc": str(datos.get("ruc") or "").strip(),
+            "nro_factura": str(datos.get("nro_factura") or "").strip(),
+            "gravada_10": _facturas_parse_int(datos.get("gravada_10")),
+            "gravada_5": _facturas_parse_int(datos.get("gravada_5")),
+            "exenta": _facturas_parse_int(datos.get("exenta")),
+            "observacion": str(datos.get("observacion") or "").strip(),
+        },
+    }
+
+
+@app.get("/api/facturas/comprobantes")
+def listar_comprobantes_facturas(
+    request: Request,
+    mes: Optional[str] = "",
+    tipo: Optional[str] = "todos",
+    db: Session = Depends(get_db),
+):
+    u = _facturas_usuario_actual(request, db)
+    rows, resumen = _facturas_obtener_resumen_y_lista(db, u.id, (mes or "").strip() or None, (tipo or "todos").strip())
+    return {"comprobantes": rows, "resumen": resumen}
+
+
+@app.post("/api/facturas/comprobantes")
+async def crear_comprobante_facturas(
+    request: Request,
+    tipo: str = Form("compra"),
+    fecha: str = Form(""),
+    entidad: str = Form(""),
+    ruc: str = Form(""),
+    nro_factura: str = Form(""),
+    gravada_10: str = Form("0"),
+    gravada_5: str = Form("0"),
+    exenta: str = Form("0"),
+    observacion: str = Form(""),
+    imagen: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+):
+    u = _facturas_usuario_actual(request, db)
+    tipo_clean = tipo.strip().lower()
+    if tipo_clean not in ("compra", "venta"):
+        return JSONResponse(status_code=400, content={"error": "Tipo inválido"})
+
+    fecha_clean = fecha.strip() or datetime.now().strftime("%Y-%m-%d")
+    entidad_clean = entidad.strip()
+    if not entidad_clean:
+        return JSONResponse(status_code=400, content={"error": "Ingresá el proveedor o cliente"})
+
+    g10 = _facturas_parse_int(gravada_10)
+    g5 = _facturas_parse_int(gravada_5)
+    ex = _facturas_parse_int(exenta)
+    total = g10 + g5 + ex
+    if total <= 0:
+        return JSONResponse(status_code=400, content={"error": "El monto total debe ser mayor a 0"})
+
+    iva_10 = round(g10 / 11) if g10 > 0 else 0
+    iva_5 = round(g5 / 21) if g5 > 0 else 0
+
+    archivo_nombre = ""
+    if imagen and imagen.filename:
+        try:
+            raw = await imagen.read()
+            archivo_nombre = _facturas_guardar_archivo(raw, imagen.filename, imagen.content_type or "")
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"error": f"No se pudo procesar el archivo: {e}"})
+
+    comp = FacturaComprobante(
+        usuario_id=u.id,
+        tipo=tipo_clean,
+        fecha=fecha_clean,
+        entidad=entidad_clean,
+        ruc=ruc.strip(),
+        nro_factura=nro_factura.strip(),
+        gravada_10=g10,
+        gravada_5=g5,
+        exenta=ex,
+        iva_10=iva_10,
+        iva_5=iva_5,
+        total=total,
+        observacion=observacion.strip(),
+        imagen=archivo_nombre,
+    )
+    db.add(comp)
+    db.commit()
+    db.refresh(comp)
+    return JSONResponse(status_code=201, content={"ok": True, "id": comp.id})
+
+
+@app.delete("/api/facturas/comprobantes/{comp_id}")
+def eliminar_comprobante_facturas(comp_id: int, request: Request, db: Session = Depends(get_db)):
+    u = _facturas_usuario_actual(request, db)
+    row = (
+        db.query(FacturaComprobante)
+        .filter(FacturaComprobante.id == comp_id, FacturaComprobante.usuario_id == u.id)
+        .first()
+    )
+    if not row:
+        return JSONResponse(status_code=404, content={"error": "No encontrado"})
+    if row.imagen:
+        ruta = os.path.join(UPLOAD_FACTURAS_DIR, os.path.basename(row.imagen))
+        if os.path.exists(ruta):
+            os.remove(ruta)
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/facturas/exportar-pdf")
+def exportar_pdf_facturas(
+    request: Request,
+    mes: Optional[str] = "",
+    tipo: Optional[str] = "todos",
+    db: Session = Depends(get_db),
+):
+    u = _facturas_usuario_actual(request, db)
+    mes_clean = (mes or "").strip()
+    tipo_clean = (tipo or "todos").strip()
+    rows, resumen = _facturas_obtener_resumen_y_lista(db, u.id, mes_clean or None, tipo_clean)
+    rows_ordenados = sorted(rows, key=lambda x: (x["fecha"], x["id"]))
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm,
+    )
+
+    styles = getSampleStyleSheet()
+    titulo_style = ParagraphStyle("Titulo", parent=styles["Heading1"], fontSize=16, textColor=colors.HexColor("#0f172a"), spaceAfter=4)
+    sub_style = ParagraphStyle("Sub", parent=styles["Normal"], fontSize=9.5, textColor=colors.HexColor("#475569"), spaceAfter=12)
+    seccion_style = ParagraphStyle("Seccion", parent=styles["Heading2"], fontSize=12, textColor=colors.HexColor("#1e293b"), spaceBefore=12, spaceAfter=6)
+    celda_style = ParagraphStyle("Celda", parent=styles["Normal"], fontSize=8, leading=10)
+
+    elementos = []
+    periodo_txt = mes_clean if mes_clean else "Histórico completo"
+    filtro_txt = {"todos": "Compras y Ventas", "compra": "Solo Compras", "venta": "Solo Ventas"}.get(tipo_clean, "Todos")
+
+    elementos.append(Paragraph(f"Reporte de Comprobantes e IVA — {escape(u.nombre)}", titulo_style))
+    elementos.append(
+        Paragraph(
+            f"Período: <b>{escape(periodo_txt)}</b> &nbsp;|&nbsp; Filtro: <b>{escape(filtro_txt)}</b> &nbsp;|&nbsp; Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+            sub_style,
+        )
+    )
+
+    saldo_label = "IVA a Pagar" if resumen["saldo_iva"] >= 0 else "Saldo IVA a Favor"
+    resumen_data = [
+        ["Concepto", "Monto", "Detalle IVA", "Monto IVA"],
+        ["Total Ventas", _facturas_format_gs(resumen["total_ventas"]), "Débito Fiscal (10% + 5%)", _facturas_format_gs(resumen["debito_fiscal"])],
+        ["Total Compras", _facturas_format_gs(resumen["total_compras"]), "Crédito Fiscal (10% + 5%)", _facturas_format_gs(resumen["credito_fiscal"])],
+        ["Balance Neto (Ventas - Compras)", _facturas_format_gs(resumen["balance_neto"]), saldo_label, _facturas_format_gs(abs(resumen["saldo_iva"]))],
+    ]
+    t_resumen = Table(resumen_data, colWidths=[5.2 * cm, 3.8 * cm, 5.2 * cm, 3.8 * cm])
+    t_resumen.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#f1f5f9")),
+                ("FONTNAME", (0, 3), (-1, 3), "Helvetica-Bold"),
+                ("ALIGN", (1, 1), (1, -1), "RIGHT"),
+                ("ALIGN", (3, 1), (3, -1), "RIGHT"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elementos.append(t_resumen)
+    elementos.append(Spacer(1, 10))
+
+    elementos.append(Paragraph(f"Detalle de Comprobantes ({len(rows_ordenados)})", seccion_style))
+    if rows_ordenados:
+        tabla_data = [["Fecha", "Tipo", "Proveedor / Cliente", "N.º Factura", "Exenta", "IVA 10%", "IVA 5%", "Total"]]
+        for r in rows_ordenados:
+            tabla_data.append(
+                [
+                    r["fecha"],
+                    "COMPRA" if r["tipo"] == "compra" else "VENTA",
+                    Paragraph(
+                        f"{escape(r['entidad'])}<br/><font size=7 color='#64748b'>{escape(r['ruc'] or '')}</font>",
+                        celda_style,
+                    ),
+                    r["nro_factura"] or "-",
+                    _facturas_format_gs(r["exenta"]),
+                    _facturas_format_gs(r["iva_10"]),
+                    _facturas_format_gs(r["iva_5"]),
+                    _facturas_format_gs(r["total"]),
+                ]
+            )
+
+        t_det = Table(
+            tabla_data,
+            colWidths=[1.8 * cm, 1.5 * cm, 4.5 * cm, 2.3 * cm, 1.9 * cm, 1.9 * cm, 1.8 * cm, 2.3 * cm],
+            repeatRows=1,
+        )
+        t_det.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e293b")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (4, 1), (7, -1), "RIGHT"),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                    ("PADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        elementos.append(t_det)
+    else:
+        elementos.append(Paragraph("No hay comprobantes registrados para este período.", sub_style))
+
+    doc.build(elementos)
+    buffer.seek(0)
+
+    writer = PdfWriter()
+    for page in PdfReader(buffer).pages:
+        writer.add_page(page)
+
+    con_archivo = [
+        r for r in rows_ordenados
+        if r["imagen"] and os.path.exists(os.path.join(UPLOAD_FACTURAS_DIR, os.path.basename(r["imagen"])))
+    ]
+
+    for idx, r in enumerate(con_archivo, start=1):
+        ruta_archivo = os.path.join(UPLOAD_FACTURAS_DIR, os.path.basename(r["imagen"]))
+        if r["imagen"].lower().endswith(".pdf"):
+            try:
+                adj_reader = PdfReader(ruta_archivo)
+                for page in adj_reader.pages:
+                    writer.add_page(page)
+            except Exception:
+                continue
+        else:
+            img_buf = io.BytesIO()
+            img_doc = SimpleDocTemplate(
+                img_buf,
+                pagesize=A4,
+                leftMargin=1.5 * cm,
+                rightMargin=1.5 * cm,
+                topMargin=1.5 * cm,
+                bottomMargin=1.5 * cm,
+            )
+            tipo_lbl = "COMPRA" if r["tipo"] == "compra" else "VENTA"
+            img_elems = [
+                Paragraph(f"Comprobante #{idx} — {tipo_lbl} | {r['fecha']} | {escape(r['entidad'])}", seccion_style),
+                Paragraph(
+                    f"RUC: {escape(r['ruc'] or '-')} &nbsp;|&nbsp; N.º: {escape(r['nro_factura'] or '-')} &nbsp;|&nbsp; "
+                    f"Total: <b>{_facturas_format_gs(r['total'])}</b> (Exenta: {_facturas_format_gs(r['exenta'])} | IVA 10%: {_facturas_format_gs(r['iva_10'])} | IVA 5%: {_facturas_format_gs(r['iva_5'])})",
+                    sub_style,
+                ),
+            ]
+            with Image.open(ruta_archivo) as im:
+                w, h = im.size
+            max_w, max_h = 17.5 * cm, 22.0 * cm
+            ratio = min(max_w / w, max_h / h)
+            img_elems.append(RLImage(ruta_archivo, width=w * ratio, height=h * ratio))
+
+            img_doc.build(img_elems)
+            img_buf.seek(0)
+            for page in PdfReader(img_buf).pages:
+                writer.add_page(page)
+
+    final_buffer = io.BytesIO()
+    writer.write(final_buffer)
+    final_buffer.seek(0)
+
+    nombre_pdf = f"Facturas_{u.username}_{mes_clean or 'historico'}_{tipo_clean}.pdf"
+    return StreamingResponse(
+        iter([final_buffer.getvalue()]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={nombre_pdf}"},
+    )
