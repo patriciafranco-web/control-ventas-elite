@@ -290,7 +290,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="text-sm font-bold text-white">Presupuesto y Cotización en PDF (Gs.)</h3>
-                <p class="text-xs text-slate-400">Arma la propuesta, descarga el PDF y envíala por WhatsApp o pásala a venta</p>
+                <p class="text-xs text-slate-400">Arma la propuesta, descarga el PDF, guárdala o pásala a venta</p>
               </div>
               <span id="pres_total_badge" class="text-xs font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">Total: Gs. 350.000</span>
             </div>
@@ -355,11 +355,14 @@
 
             <div class="flex flex-wrap gap-2 text-xs">
               <button type="button" onclick="descargarPresupuestoPdf()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">Descargar PDF</button>
+              <button type="button" onclick="guardarPresupuestoEnBase()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium border border-slate-700">Guardar</button>
               <a id="pres_wa_link" href="#" target="_blank" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">WhatsApp</a>
               <button type="button" onclick="copiarPresupuesto()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium border border-slate-700">Copiar</button>
               <button type="button" onclick="convertirPresupuestoAVenta(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium border border-slate-700">Pasar a Demo</button>
               <button type="button" onclick="convertirPresupuestoAVenta(false)" class="px-3 py-2 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 font-medium border border-emerald-800/60">Pasar a Venta</button>
             </div>
+
+            <div id="listaPresupuestos" class="pt-2 border-t border-slate-800 space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
           </div>
 
           <div class="panel-box rounded-xl p-5 lg:col-span-5">
@@ -889,6 +892,57 @@
       }
     }
 
+    async function guardarPresupuestoEnBase() {
+      const p = obtenerDatosPresupuesto();
+      try {
+        const res = await fetch('/api/comercial/presupuestos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(p)
+        });
+        if (res.status === 401) return mostrarLogin();
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        mostrarToast(`Guardado ${data.numero}`);
+        await cargarHistorialPresupuestos();
+      } catch (err) {
+        mostrarToast(err.message, 'err');
+      }
+    }
+
+    function cargarPresupuestoEnFormulario(r) {
+      document.getElementById('pres_cliente').value = r.cliente || '';
+      document.getElementById('pres_telefono').value = r.telefono || '';
+      document.getElementById('pres_plan').value = r.plan || 'MEDYSIS Pro';
+      document.getElementById('pres_modelo').value = r.modelo || 'SaaS';
+      document.getElementById('pres_ciclo').value = r.ciclo || 'Mensual';
+      document.getElementById('pres_monto').value = r.monto || 0;
+      document.getElementById('pres_impl').value = r.implementacion || 0;
+      document.getElementById('pres_desc').value = r.descuento || 0;
+      document.getElementById('pres_notas').value = r.notas || '';
+      actualizarPresupuestoEnVivo();
+      mostrarToast(`Cargado ${r.numero}`);
+    }
+
+    async function cargarHistorialPresupuestos() {
+      const box = document.getElementById('listaPresupuestos');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/comercial/presupuestos');
+        if (!res.ok) return;
+        const rows = await res.json();
+        box.innerHTML = rows.length ? rows.map(r => `
+          <div class="p-2 rounded bg-[#0b0f19] border border-slate-800 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate"><span class="font-mono text-sky-400">${r.numero}</span> · ${r.cliente}</div>
+              <div class="text-[11px] text-slate-400">${r.plan} · ${formatoGuaranies(r.total)} · ${r.fecha}</div>
+            </div>
+            <button type="button" onclick='cargarPresupuestoEnFormulario(${JSON.stringify(r)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] shrink-0">Cargar</button>
+          </div>
+        `).join('') : '<p class="text-[11px] text-slate-500">Sin presupuestos guardados aún.</p>';
+      } catch {}
+    }
+
     function convertirPresupuestoAVenta(esDemo = false) {
       const p = obtenerDatosPresupuesto();
       abrirModalVenta();
@@ -1204,6 +1258,32 @@
       }
     }
 
+    async function guardarDatosCliente(e, clienteId) {
+      e.preventDefault();
+      const payload = {
+        ruc_ci: document.getElementById('edit_cli_ruc').value,
+        razon_social: document.getElementById('edit_cli_razon').value,
+        telefono: document.getElementById('edit_cli_tel').value,
+        email: document.getElementById('edit_cli_email').value,
+        ciudad: document.getElementById('edit_cli_ciudad').value
+      };
+      try {
+        const res = await fetch(`/api/clientes/${clienteId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 401) return mostrarLogin();
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error al guardar');
+        mostrarToast(data.mensaje || 'Datos actualizados');
+        await verFichaCliente(clienteId);
+        await cargarDashboard();
+      } catch (err) {
+        mostrarToast(err.message, 'err');
+      }
+    }
+
     async function verFichaCliente(clienteId) {
       const res = await fetch(`/api/clientes/${clienteId}`);
       if (res.status === 401) return mostrarLogin();
@@ -1238,6 +1318,22 @@
         </div>
       `).join('');
 
+      const formFichaHtml = `
+        <form onsubmit="guardarDatosCliente(event, ${c.id})" class="p-3 rounded-lg bg-[#0b0f19] border border-slate-800 space-y-2.5 text-xs">
+          <div class="font-semibold uppercase text-slate-400">Datos Fiscales y Contacto</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" id="edit_cli_ruc" value="${c.ruc_ci || ''}" placeholder="RUC / CI" class="bg-[#111827] border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+            <input type="text" id="edit_cli_tel" value="${c.telefono || ''}" placeholder="Teléfono / WhatsApp" class="bg-[#111827] border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" id="edit_cli_razon" value="${c.razon_social || ''}" placeholder="Razón Social" class="bg-[#111827] border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+            <input type="text" id="edit_cli_ciudad" value="${c.ciudad || ''}" placeholder="Ciudad" class="bg-[#111827] border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          </div>
+          <input type="email" id="edit_cli_email" value="${c.email || ''}" placeholder="Correo electrónico" class="w-full bg-[#111827] border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+          <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-semibold py-2 rounded-lg">Guardar Ficha</button>
+        </form>
+      `;
+
       document.getElementById('fichaClienteContenido').innerHTML = `
         <div>
           <h4 class="text-xs font-semibold uppercase text-slate-400 mb-2">Licencias Asociadas</h4>
@@ -1247,6 +1343,7 @@
           <h4 class="text-xs font-semibold uppercase text-slate-400 mb-2">Historial de Pagos</h4>
           <div>${ventasHtml || '<p class="text-slate-500">Sin pagos</p>'}</div>
         </div>
+        ${formFichaHtml}
       `;
       document.getElementById('modalCliente').classList.remove('hidden');
     }
@@ -1657,6 +1754,7 @@
 
       actualizarPresupuestoEnVivo();
       await cargarOportunidades();
+      await cargarHistorialPresupuestos();
     }
 
     window.addEventListener('resize', () => {
