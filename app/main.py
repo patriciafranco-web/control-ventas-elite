@@ -12,12 +12,12 @@ import time
 import urllib.parse
 import uuid
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from xml.sax.saxutils import escape
 
 import anthropic
-from fastapi import FastAPI, Depends, File, Form, Request, Response, UploadFile, HTTPException, Header
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -34,15 +34,15 @@ from sqlalchemy import Column, DateTime, Integer, String, inspect, text
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .database import engine, Base, get_db, SessionLocal
-from .models import Cliente, Licencia, Venta, AuditoriaLog
+from .database import Base, SessionLocal, engine, get_db
+from .models import AuditoriaLog, Cliente, Licencia, Venta
 from .schemas import (
+    LicenciaEstadoRequest,
+    LicenciaHeartbeatRequest,
+    LicenciaRenovarRequest,
     LoginRequest,
     VentaRapidaCreate,
     VentaUpdateRequest,
-    LicenciaRenovarRequest,
-    LicenciaEstadoRequest,
-    LicenciaHeartbeatRequest,
 )
 from .seed import poblar_datos_demo
 
@@ -54,6 +54,10 @@ except ImportError:
     HEIF_SOPORTADO = False
 
 
+def _ahora_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 class FacturaUsuario(Base):
     __tablename__ = "facturas_usuarios"
 
@@ -62,7 +66,7 @@ class FacturaUsuario(Base):
     nombre = Column(String(120), nullable=False)
     password_hash = Column(String(255), nullable=False)
     es_admin = Column(Integer, default=0)
-    creado_en = Column(DateTime, default=datetime.utcnow)
+    creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
 
 
 class FacturaComprobante(Base):
@@ -83,11 +87,11 @@ class FacturaComprobante(Base):
     total = Column(Integer, default=0)
     observacion = Column(String(255), default="")
     imagen = Column(String(255), default="")
-    creado_en = Column(DateTime, default=datetime.utcnow)
+    creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
 
 
 def asegurar_columnas_db():
-    """Agrega columnas nuevas sin borrar datos existentes en Render/SQLite."""
+    """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
     if "licencias" not in inspector.get_table_names():
         return
@@ -262,8 +266,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.4.4",
+    title="MEDYSIS · Control de Ventas & Licencias",
+    version="3.5.0",
     lifespan=lifespan,
 )
 
@@ -334,8 +338,8 @@ def pwa_manifest():
         "short_name": EMPRESA_NOMBRE,
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#070b14",
-        "theme_color": "#070b14",
+        "background_color": "#0b0f19",
+        "theme_color": "#0b0f19",
         "orientation": "portrait-primary",
         "icons": [
             {
@@ -951,7 +955,7 @@ def validar_y_heartbeat_licencia(payload: LicenciaHeartbeatRequest, db: Session 
     if not lic:
         raise HTTPException(status_code=404, detail="Licencia no encontrada")
 
-    lic.ultimo_heartbeat = datetime.utcnow()
+    lic.ultimo_heartbeat = _ahora_utc()
     if payload.equipo_id:
         lic.equipo_id = payload.equipo_id.strip()
     if payload.version_app:
@@ -1312,19 +1316,20 @@ def vista_facturas_login(request: Request, db: Session = Depends(get_db)):
           <meta name="viewport" content="width=device-width, initial-scale=1.0" />
           <title>Ingresar — Control de Facturas</title>
           <style>
-            body { margin:0; background:#0b1120; color:#f8fafc; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
-            .card { background:#111827; border:1px solid #334155; border-radius:14px; padding:26px; width:100%; max-width:360px; }
-            h1 { margin:0 0 8px 0; font-size:1.25rem; }
-            p { margin:0 0 18px 0; color:#94a3b8; font-size:0.88rem; }
-            label { display:block; font-size:0.82rem; color:#94a3b8; margin-bottom:4px; }
-            input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; margin-bottom:12px; }
-            button { width:100%; padding:11px; border:none; border-radius:8px; background:#38bdf8; color:#0b1120; font-weight:700; cursor:pointer; }
+            body { margin:0; background:#0b0f19; color:#f1f5f9; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
+            .card { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:24px; width:100%; max-width:360px; }
+            h1 { margin:0 0 6px 0; font-size:1.2rem; }
+            p { margin:0 0 18px 0; color:#94a3b8; font-size:0.85rem; }
+            label { display:block; font-size:0.8rem; color:#94a3b8; margin-bottom:4px; }
+            input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #334155; background:#0b0f19; color:#f8fafc; margin-bottom:12px; }
+            button { width:100%; padding:10px; border:none; border-radius:8px; background:#0284c7; color:#ffffff; font-weight:600; cursor:pointer; }
+            button:hover { background:#0369a1; }
           </style>
         </head>
         <body>
           <form class="card" method="post" action="/facturas/login">
             <h1>Control de Facturas</h1>
-            <p>Ingresá con tu usuario creado (ej: patricia, leticia)</p>
+            <p>Ingresá con tu usuario creado en Facturas</p>
             <label>Usuario</label>
             <input type="text" name="username" required autofocus />
             <label>Contraseña</label>
@@ -1347,7 +1352,7 @@ def procesar_facturas_login(
     u = db.query(FacturaUsuario).filter(FacturaUsuario.username == uname).first()
     if not u or not check_password_hash(u.password_hash, password):
         return HTMLResponse(
-            "<p style='font-family:sans-serif;padding:24px;background:#0b1120;color:#fca5a5;'>Usuario o contraseña incorrectos. <a href='/facturas/login' style='color:#38bdf8;'>Volver</a></p>",
+            "<p style='font-family:sans-serif;padding:24px;background:#0b0f19;color:#fca5a5;'>Usuario o contraseña incorrectos. <a href='/facturas/login' style='color:#38bdf8;'>Volver</a></p>",
             status_code=401,
         )
     resp = RedirectResponse(url="/facturas", status_code=302)
