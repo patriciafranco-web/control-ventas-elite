@@ -98,8 +98,8 @@
           </a>
 
           <a href="#sec-comercial" onclick="toggleSidebar(false)" class="flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800/60 hover:text-white transition">
-            <span>Ventas y Prospectos</span>
-            <span class="text-[11px] text-emerald-400">CRM</span>
+            <span>Presupuestos</span>
+            <span class="text-[11px] text-emerald-400">PDF</span>
           </a>
 
           <a href="/facturas" class="flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800/60 hover:text-white transition">
@@ -170,7 +170,7 @@
               <option value="local">Solo Local</option>
             </select>
 
-            <button type="button" onclick="abrirModalCotizador()" class="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-emerald-300 text-xs font-medium px-3 py-1.5 rounded-lg transition">Cotizador</button>
+            <a href="#sec-comercial" class="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-emerald-300 text-xs font-medium px-3 py-1.5 rounded-lg transition">Presupuesto PDF</a>
             <a href="/facturas" class="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg transition">Facturas</a>
             <button type="button" onclick="abrirModalFacturaEjemplo()" class="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-medium px-3 py-1.5 rounded-lg transition">Factura Ej.</button>
             <button onclick="copiarAliasPago()" class="bg-[#111827] hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-medium px-3 py-1.5 rounded-lg transition">Alias</button>
@@ -284,20 +284,82 @@
           </div>
         </section>
 
-        <!-- Gestión Comercial: Prospectos y Oportunidades de Upgrade/Renovación -->
+        <!-- Creador de Presupuestos PDF y Oportunidades de Upgrade/Renovación -->
         <section id="sec-comercial" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="panel-box rounded-xl p-5 lg:col-span-7">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="panel-box rounded-xl p-5 lg:col-span-7 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm font-bold text-white">Prospectos y Demos</h3>
-                <p class="text-xs text-slate-400">Pipeline activo: <span id="comercialPipeline" class="text-emerald-400 font-semibold">Gs. 0</span></p>
+                <h3 class="text-sm font-bold text-white">Presupuesto y Cotización en PDF (Gs.)</h3>
+                <p class="text-xs text-slate-400">Arma la propuesta, descarga el PDF y envíala por WhatsApp o pásala a venta</p>
               </div>
-              <div class="flex items-center gap-2">
-                <button type="button" onclick="abrirModalCotizador()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-medium border border-slate-700">Cotizar</button>
-                <button type="button" onclick="abrirModalProspecto()" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">+ Prospecto</button>
+              <span id="pres_total_badge" class="text-xs font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">Total: Gs. 350.000</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1">Cliente o Institución</label>
+                <input type="text" id="pres_cliente" oninput="actualizarPresupuestoEnVivo()" placeholder="Ej: Clínica Santa María" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">WhatsApp / Teléfono</label>
+                <input type="text" id="pres_telefono" oninput="actualizarPresupuestoEnVivo()" placeholder="0981123456" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-1.5 text-white" />
               </div>
             </div>
-            <div id="listaProspectos" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1">Plan / Sistema</label>
+                <input type="text" id="pres_plan" value="MEDYSIS Pro" oninput="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Modalidad</label>
+                <select id="pres_modelo" onchange="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+                  <option value="SaaS">SaaS (Nube)</option>
+                  <option value="Local">Local (On-Premise)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Ciclo</label>
+                <select id="pres_ciclo" onchange="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+                  <option value="Mensual">Mensual</option>
+                  <option value="Trimestral">Trimestral</option>
+                  <option value="Anual">Anual</option>
+                  <option value="Pago único">Pago único</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1">Monto Plan (Gs.)</label>
+                <input type="number" id="pres_monto" value="350000" oninput="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Implementación</label>
+                <input type="number" id="pres_impl" value="0" oninput="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Descuento (Gs.)</label>
+                <input type="number" id="pres_desc" value="0" oninput="actualizarPresupuestoEnVivo()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <div class="text-xs">
+              <label class="block text-slate-400 mb-1">Observaciones / Alcance</label>
+              <input type="text" id="pres_notas" oninput="actualizarPresupuestoEnVivo()" placeholder="Ej: Incluye puesta en marcha, soporte y usuarios base" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-1.5 text-white" />
+            </div>
+
+            <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-slate-800">
+              <pre id="pres_preview" class="whitespace-pre-wrap text-[11px] text-slate-300 font-sans"></pre>
+            </div>
+
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button type="button" onclick="descargarPresupuestoPdf()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">Descargar PDF</button>
+              <a id="pres_wa_link" href="#" target="_blank" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">WhatsApp</a>
+              <button type="button" onclick="copiarPresupuesto()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium border border-slate-700">Copiar</button>
+              <button type="button" onclick="convertirPresupuestoAVenta(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium border border-slate-700">Pasar a Demo</button>
+              <button type="button" onclick="convertirPresupuestoAVenta(false)" class="px-3 py-2 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 font-medium border border-emerald-800/60">Pasar a Venta</button>
+            </div>
           </div>
 
           <div class="panel-box rounded-xl p-5 lg:col-span-5">
@@ -305,7 +367,7 @@
               <h3 class="text-sm font-bold text-white">Oportunidades de Upgrade / Renovación</h3>
               <p class="text-xs text-slate-400">Clientes en ciclo mensual o próximos a vencer</p>
             </div>
-            <div id="listaOportunidades" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
+            <div id="listaOportunidades" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
           </div>
         </section>
 
@@ -688,149 +750,6 @@
       </div>
     </div>
 
-    <!-- Modal 8: Cotizador Rápido de Software -->
-    <div id="modalCotizador" class="fixed inset-0 z-50 hidden bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
-      <div class="bg-[#111827] border border-slate-700 w-full sm:max-w-lg rounded-t-xl sm:rounded-xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto text-sm">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <h3 class="text-base font-bold text-white">Cotizador Rápido (Gs.)</h3>
-            <p class="text-xs text-slate-400">Arma una propuesta lista para copiar o enviar por WhatsApp</p>
-          </div>
-          <button onclick="document.getElementById('modalCotizador').classList.add('hidden')" class="text-slate-400 hover:text-white text-xl px-2">&times;</button>
-        </div>
-
-        <div class="mt-4 space-y-3">
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Prospecto / Cliente</label>
-              <input type="text" id="cot_cliente" oninput="actualizarCotizacion()" placeholder="Ej: Centro Médico Central" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">WhatsApp</label>
-              <input type="text" id="cot_telefono" oninput="actualizarCotizacion()" placeholder="0981123456" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Plan / Sistema</label>
-              <input type="text" id="cot_plan" value="MEDYSIS Pro" oninput="actualizarCotizacion()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Modalidad</label>
-              <select id="cot_modelo" onchange="actualizarCotizacion()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white">
-                <option value="SaaS (Nube)">SaaS (Nube)</option>
-                <option value="Local (On-Premise)">Local (On-Premise)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2.5">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Monto Plan (Gs.)</label>
-              <input type="number" id="cot_monto" value="350000" oninput="actualizarCotizacion()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-2 text-white text-xs" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Implementación</label>
-              <input type="number" id="cot_impl" value="0" oninput="actualizarCotizacion()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-2 text-white text-xs" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Ciclo</label>
-              <select id="cot_ciclo" onchange="actualizarCotizacion()" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-2.5 py-2 text-white text-xs">
-                <option value="Mensual">Mensual</option>
-                <option value="Trimestral">Trimestral</option>
-                <option value="Anual">Anual</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="p-3 rounded-lg bg-[#0b0f19] border border-slate-800">
-            <pre id="cot_preview" class="whitespace-pre-wrap text-xs text-slate-200 font-sans"></pre>
-          </div>
-
-          <div class="flex gap-2">
-            <button type="button" onclick="copiarCotizacion()" class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium">Copiar</button>
-            <a id="cot_wa_link" href="#" target="_blank" class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg text-xs">Enviar por WhatsApp</a>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Modal 9: Nuevo Prospecto -->
-    <div id="modalProspecto" class="fixed inset-0 z-50 hidden bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
-      <div class="bg-[#111827] border border-slate-700 w-full sm:max-w-md rounded-t-xl sm:rounded-xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto text-sm">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <h3 class="text-base font-bold text-white">Nuevo Prospecto</h3>
-            <p class="text-xs text-slate-400">Registra interesados en demo o cotización</p>
-          </div>
-          <button onclick="document.getElementById('modalProspecto').classList.add('hidden')" class="text-slate-400 hover:text-white text-xl px-2">&times;</button>
-        </div>
-
-        <form id="formProspecto" onsubmit="guardarProspecto(event)" class="mt-4 space-y-3">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Nombre o Clínica *</label>
-            <input type="text" id="pro_nombre" required placeholder="Ej: Clínica Santa Ana" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Rubro</label>
-              <select id="pro_rubro" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white">
-                <option value="clinicas">Médicos / Clínicas</option>
-                <option value="institutos">Institutos</option>
-                <option value="sorteos">Sorteos</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Modelo</label>
-              <select id="pro_modelo" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white">
-                <option value="saas">SaaS</option>
-                <option value="local">Local</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Plan de Interés</label>
-              <input type="text" id="pro_plan" placeholder="Ej: Metabolysis" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Monto Estimado (Gs.)</label>
-              <input type="number" id="pro_monto" value="300000" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">WhatsApp</label>
-              <input type="text" id="pro_telefono" placeholder="0981123456" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Etapa</label>
-              <select id="pro_etapa" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white">
-                <option value="nuevo">Nuevo</option>
-                <option value="demo">Demo</option>
-                <option value="negociando">Negociando</option>
-                <option value="cerrado">Cerrado</option>
-                <option value="perdido">Perdido</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Próximo Seguimiento</label>
-            <input type="date" id="pro_seguimiento" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
-          </div>
-
-          <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-semibold py-2.5 rounded-lg transition">
-            Guardar Prospecto
-          </button>
-        </form>
-      </div>
-    </div>
-
   </div>
 
   <script>
@@ -858,6 +777,14 @@
       el.textContent = texto;
       el.classList.remove('hidden');
       setTimeout(() => el.classList.add('hidden'), 2600);
+    };
+
+    const formatearTelefonoPy = (rawTel) => {
+      let digits = (rawTel || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits.startsWith('09')) digits = '595' + digits.slice(1);
+      else if (digits.startsWith('9') && digits.length === 9) digits = '595' + digits;
+      return digits;
     };
 
     function toggleSidebar(abrir) {
@@ -888,117 +815,87 @@
       renderizarTablaLicencias();
     }
 
-    function abrirModalCotizador(prospecto = null) {
-      if (prospecto) {
-        document.getElementById('cot_cliente').value = prospecto.nombre || '';
-        document.getElementById('cot_telefono').value = prospecto.telefono || '';
-        document.getElementById('cot_plan').value = prospecto.plan_interes || 'MEDYSIS Pro';
-        document.getElementById('cot_modelo').value = prospecto.modelo === 'local' ? 'Local (On-Premise)' : 'SaaS (Nube)';
-        document.getElementById('cot_monto').value = prospecto.monto_estimado || 350000;
-      }
-      actualizarCotizacion();
-      document.getElementById('modalCotizador').classList.remove('hidden');
+    function obtenerDatosPresupuesto() {
+      const cliente = (document.getElementById('pres_cliente').value || 'Cliente / Institución').trim();
+      const telefono = (document.getElementById('pres_telefono').value || '').trim();
+      const plan = (document.getElementById('pres_plan').value || 'MEDYSIS').trim();
+      const modelo = document.getElementById('pres_modelo').value || 'SaaS';
+      const ciclo = document.getElementById('pres_ciclo').value || 'Mensual';
+      const monto = Math.max(0, Number(document.getElementById('pres_monto').value || 0));
+      const implementacion = Math.max(0, Number(document.getElementById('pres_impl').value || 0));
+      const descuento = Math.max(0, Number(document.getElementById('pres_desc').value || 0));
+      const notas = (document.getElementById('pres_notas').value || '').trim();
+      const total = Math.max(0, monto + implementacion - descuento);
+      return { cliente, telefono, plan, modelo, ciclo, monto, implementacion, descuento, notas, total };
     }
 
-    function actualizarCotizacion() {
-      const cli = (document.getElementById('cot_cliente').value || 'su institución').trim();
-      const plan = (document.getElementById('cot_plan').value || 'MEDYSIS').trim();
-      const modelo = document.getElementById('cot_modelo').value;
-      const monto = Number(document.getElementById('cot_monto').value || 0);
-      const impl = Number(document.getElementById('cot_impl').value || 0);
-      const ciclo = document.getElementById('cot_ciclo').value;
-      const totalInicial = monto + impl;
-      const tel = formatearTelefonoPy(document.getElementById('cot_telefono').value);
+    function actualizarPresupuestoEnVivo() {
+      const p = obtenerDatosPresupuesto();
+      document.getElementById('pres_total_badge').textContent = `Total: ${formatoGuaranies(p.total)}`;
 
-      const texto =
-        `Propuesta ${empresaGlobal.nombre} para ${cli}\n` +
-        `Plan: ${plan} · Modalidad: ${modelo}\n` +
-        `Ciclo: ${ciclo} (${formatoGuaranies(monto)})\n` +
-        (impl > 0 ? `Implementación: ${formatoGuaranies(impl)}\nTotal inicial: ${formatoGuaranies(totalInicial)}` : `Total: ${formatoGuaranies(monto)}`);
+      let lineas = [
+        `Presupuesto ${empresaGlobal.nombre} — ${p.cliente}`,
+        `Plan: ${p.plan} (${p.modelo} · ${p.ciclo})`,
+        `Monto plan: ${formatoGuaranies(p.monto)}`
+      ];
+      if (p.implementacion > 0) lineas.push(`Implementación: ${formatoGuaranies(p.implementacion)}`);
+      if (p.descuento > 0) lineas.push(`Descuento: -${formatoGuaranies(p.descuento)}`);
+      lineas.push(`Total estimado: ${formatoGuaranies(p.total)}`);
+      if (p.notas) lineas.push(`Alcance: ${p.notas}`);
 
-      document.getElementById('cot_preview').textContent = texto;
-      document.getElementById('cot_wa_link').href = tel
+      const texto = lineas.join('\n');
+      document.getElementById('pres_preview').textContent = texto;
+
+      const tel = formatearTelefonoPy(p.telefono);
+      document.getElementById('pres_wa_link').href = tel
         ? `https://wa.me/${tel}?text=${encodeURIComponent(texto)}`
         : `https://wa.me/?text=${encodeURIComponent(texto)}`;
     }
 
-    async function copiarCotizacion() {
-      const txt = document.getElementById('cot_preview').textContent || '';
+    async function copiarPresupuesto() {
+      const txt = document.getElementById('pres_preview').textContent || '';
       if (!txt) return;
       try {
         await navigator.clipboard.writeText(txt);
-        mostrarToast('Propuesta copiada');
+        mostrarToast('Presupuesto copiado');
       } catch {
         mostrarToast('No se pudo copiar', 'err');
       }
     }
 
-    function abrirModalProspecto() {
-      document.getElementById('modalProspecto').classList.remove('hidden');
-    }
-
-    async function guardarProspecto(e) {
-      e.preventDefault();
-      const payload = {
-        nombre: document.getElementById('pro_nombre').value,
-        rubro: document.getElementById('pro_rubro').value,
-        modelo: document.getElementById('pro_modelo').value,
-        plan_interes: document.getElementById('pro_plan').value,
-        monto_estimado: document.getElementById('pro_monto').value,
-        telefono: document.getElementById('pro_telefono').value,
-        etapa: document.getElementById('pro_etapa').value,
-        proximo_seguimiento: document.getElementById('pro_seguimiento').value
-      };
+    async function descargarPresupuestoPdf() {
+      const p = obtenerDatosPresupuesto();
       try {
-        const res = await fetch('/api/comercial/prospectos', {
+        const res = await fetch('/api/comercial/presupuesto-pdf', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(p)
         });
         if (res.status === 401) return mostrarLogin();
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || data.detail || 'Error al guardar prospecto');
-        document.getElementById('formProspecto').reset();
-        document.getElementById('modalProspecto').classList.add('hidden');
-        mostrarToast('Prospecto guardado');
-        await cargarComercial();
+        if (!res.ok) throw new Error('No se pudo generar el PDF');
+
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Presupuesto_${(p.cliente || 'MEDYSIS').replace(/\s+/g, '_')}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        mostrarToast('Presupuesto PDF descargado');
       } catch (err) {
         mostrarToast(err.message, 'err');
       }
     }
 
-    async function cambiarEtapaProspecto(pid, etapa) {
-      try {
-        const res = await fetch(`/api/comercial/prospectos/${pid}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ etapa })
-        });
-        if (res.status === 401) return mostrarLogin();
-        await cargarComercial();
-      } catch (err) {
-        mostrarToast(err.message, 'err');
-      }
-    }
-
-    async function eliminarProspecto(pid) {
-      try {
-        const res = await fetch(`/api/comercial/prospectos/${pid}`, { method: 'DELETE' });
-        if (res.status === 401) return mostrarLogin();
-        mostrarToast('Prospecto eliminado');
-        await cargarComercial();
-      } catch (err) {
-        mostrarToast(err.message, 'err');
-      }
-    }
-
-    function convertirProspectoADemoOVenta(p, esDemo = true) {
+    function convertirPresupuestoAVenta(esDemo = false) {
+      const p = obtenerDatosPresupuesto();
       abrirModalVenta();
-      document.getElementById('cliente_nombre').value = p.nombre || '';
-      document.getElementById('rubro').value = p.rubro || 'clinicas';
-      document.getElementById('modelo').value = p.modelo || 'saas';
-      document.getElementById('plan').value = p.plan_interes || 'MEDYSIS';
-      document.getElementById('telefono').value = p.telefono || '';
+      document.getElementById('cliente_nombre').value = p.cliente === 'Cliente / Institución' ? '' : p.cliente;
+      document.getElementById('telefono').value = p.telefono;
+      document.getElementById('plan').value = p.plan;
+      document.getElementById('modelo').value = p.modelo.toLowerCase().includes('local') ? 'local' : 'saas';
       if (esDemo) {
         document.getElementById('tipo_operacion').value = 'demo';
         document.getElementById('dias_vigencia').value = '15';
@@ -1006,42 +903,17 @@
         document.getElementById('canon_mensual').value = '0';
       } else {
         document.getElementById('tipo_operacion').value = 'venta_nueva';
-        document.getElementById('dias_vigencia').value = '30';
-        document.getElementById('monto').value = p.monto_estimado || 300000;
+        document.getElementById('dias_vigencia').value = p.ciclo === 'Anual' ? '365' : (p.ciclo === 'Trimestral' ? '90' : '30');
+        document.getElementById('monto').value = p.total || p.monto;
         ajustarCanonSugerido();
       }
     }
 
-    async function cargarComercial() {
+    async function cargarOportunidades() {
       try {
         const res = await fetch('/api/comercial/resumen');
         if (res.status === 401) return;
         const data = await res.json();
-        document.getElementById('comercialPipeline').textContent = formatoGuaranies(data.pipeline_activo || 0);
-
-        const proBox = document.getElementById('listaProspectos');
-        const pros = data.prospectos || [];
-        proBox.innerHTML = pros.length ? pros.map(p => `
-          <div class="p-2.5 rounded-lg bg-[#0b0f19] border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="font-semibold text-white truncate">${p.nombre} <span class="text-[11px] text-slate-400">(${p.plan_interes || p.rubro})</span></div>
-              <div class="text-[11px] text-emerald-400">${formatoGuaranies(p.monto_estimado)} ${p.proximo_seguimiento ? `· Seg: ${p.proximo_seguimiento}` : ''}</div>
-            </div>
-            <div class="flex items-center gap-1 flex-wrap">
-              <select onchange="cambiarEtapaProspecto(${p.id}, this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200">
-                <option value="nuevo" ${p.etapa === 'nuevo' ? 'selected' : ''}>Nuevo</option>
-                <option value="demo" ${p.etapa === 'demo' ? 'selected' : ''}>Demo</option>
-                <option value="negociando" ${p.etapa === 'negociando' ? 'selected' : ''}>Negociando</option>
-                <option value="cerrado" ${p.etapa === 'cerrado' ? 'selected' : ''}>Cerrado</option>
-                <option value="perdido" ${p.etapa === 'perdido' ? 'selected' : ''}>Perdido</option>
-              </select>
-              <button type="button" onclick='convertirProspectoADemoOVenta(${JSON.stringify(p)}, true)' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px]">Demo</button>
-              <button type="button" onclick='convertirProspectoADemoOVenta(${JSON.stringify(p)}, false)' class="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-[11px]">Cerrar</button>
-              <button type="button" onclick="eliminarProspecto(${p.id})" class="px-1.5 py-1 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-[11px]">&times;</button>
-            </div>
-          </div>
-        `).join('') : '<p class="text-slate-500">Sin prospectos cargados aún.</p>';
-
         const opBox = document.getElementById('listaOportunidades');
         const ops = data.oportunidades_upgrade || [];
         opBox.innerHTML = ops.length ? ops.map(o => `
@@ -1177,6 +1049,7 @@
     function mostrarApp() {
       document.getElementById('pantallaLogin').classList.add('hidden');
       document.getElementById('appContenido').classList.remove('hidden');
+      actualizarPresupuestoEnVivo();
     }
 
     async function verificarSesionInicial() {
@@ -1259,14 +1132,6 @@
         : '<p class="text-slate-500">Sin registros de auditoría aún.</p>';
       document.getElementById('modalAuditoria').classList.remove('hidden');
     }
-
-    const formatearTelefonoPy = (rawTel) => {
-      let digits = (rawTel || '').replace(/\D/g, '');
-      if (!digits) return '';
-      if (digits.startsWith('09')) digits = '595' + digits.slice(1);
-      else if (digits.startsWith('9') && digits.length === 9) digits = '595' + digits;
-      return digits;
-    };
 
     function abrirWhatsAppCobro(licId) {
       const lic = licenciasCache.find(x => x.id === licId);
@@ -1790,7 +1655,8 @@
         </tr>
       `).join('');
 
-      await cargarComercial();
+      actualizarPresupuestoEnVivo();
+      await cargarOportunidades();
     }
 
     window.addEventListener('resize', () => {
