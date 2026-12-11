@@ -79,207 +79,265 @@
   </div>
 
   <!-- Aplicación Principal -->
-  <div id="appContenido" class="hidden">
+  <div id="appContenido" class="hidden min-h-screen flex">
 
-    <!-- Barra Superior -->
-    <header class="sticky top-0 z-30 backdrop-blur-md bg-[#070b14]/85 border-b border-slate-800/80 no-print">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <img id="logoEmpresa" src="/static/logo.png.jpeg" alt="MEDYSIS Logo" class="w-11 h-11 rounded-xl object-contain bg-white p-1 border border-slate-700/80 shadow-md" />
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <h1 id="nombreEmpresa" class="text-base sm:text-lg font-extrabold tracking-tight text-white">MEDYSIS</h1>
-              <span id="rucEmpresa" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">RUC: 4775796-5</span>
-            </div>
-            <p class="text-xs text-slate-400">Control de Ventas & Licencias · Gs. · Clínicas · Institutos · Sorteos</p>
-          </div>
+    <!-- Overlay móvil para menú lateral -->
+    <div id="sidebarOverlay" onclick="toggleSidebar(false)" class="fixed inset-0 z-40 bg-black/65 hidden lg:hidden no-print"></div>
+
+    <!-- Columna Lateral Izquierda (Sistemas y Módulos) -->
+    <aside id="sidebarMenu" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-[#0a101d] border-r border-slate-800/90 flex flex-col justify-between p-4 -translate-x-full lg:translate-x-0 transition-transform duration-200 no-print">
+      <div class="space-y-5 overflow-y-auto">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mis Sistemas</span>
+          <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-400 hover:text-white text-lg px-1">&times;</button>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap w-full lg:w-auto">
-          <input type="text" id="inputBuscar" oninput="cargarDashboard()" placeholder="Buscar cliente, código o tel..." class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 flex-1 sm:w-44" />
+        <nav class="space-y-1.5 text-xs sm:text-sm">
+          <a href="#sec-kpis" onclick="toggleSidebar(false)" class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold">
+            <span>Dashboard MEDYSIS</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20">Activo</span>
+          </a>
 
-          <select id="filtroRubro" onchange="cargarDashboard()" class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
-            <option value="todos">Todos los Rubros</option>
-            <option value="clinicas">Médicos / Clínicas</option>
-            <option value="institutos">Institutos</option>
-            <option value="sorteos">Sorteos</option>
-          </select>
+          <a href="/facturas" class="flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 hover:text-white border border-transparent hover:border-slate-700/70 transition">
+            <span>Control de Facturas & IVA</span>
+            <span class="text-[10px] text-emerald-400 font-semibold">Abrir →</span>
+          </a>
 
-          <select id="filtroModelo" onchange="cargarDashboard()" class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
-            <option value="todos">SaaS + Local</option>
-            <option value="saas">Solo SaaS</option>
-            <option value="local">Solo Local</option>
-          </select>
-
-          <button onclick="copiarAliasPago()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Alias</button>
-          <button onclick="abrirAuditoria()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition">Auditoría</button>
-          <a href="/api/ventas/exportar-csv" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition">CSV</a>
-          <button onclick="limpiarDatosDemo()" class="bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Vaciar</button>
-          <button onclick="abrirModalVenta()" class="hidden md:inline-flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-sm px-4 py-2 rounded-xl shadow-lg shadow-cyan-500/25 transition">
-            <span>+ Nueva Venta</span>
+          <button type="button" onclick="abrirModalFacturaEjemplo(); toggleSidebar(false);" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-slate-300 hover:bg-slate-800/80 hover:text-white border border-transparent hover:border-slate-700/70 transition">
+            <span>Factura Electrónica (Ej.)</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">Prueba</span>
           </button>
-          <button onclick="cerrarSesion()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Salir</button>
-        </div>
+
+          <div class="pt-3 mt-3 border-t border-slate-800/80">
+            <p class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">Próximos en Unificar</p>
+
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl text-slate-500 bg-slate-900/50 border border-slate-800/60 mb-1.5">
+              <span>Juegos Patri</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">En pausa</span>
+            </div>
+
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl text-slate-500 bg-slate-900/40 border border-dashed border-slate-800/80">
+              <span>Otro Sistema</span>
+              <span class="text-[10px] text-slate-500">Disponible</span>
+            </div>
+          </div>
+        </nav>
       </div>
-    </header>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6 no-print">
+      <div class="pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 px-1">
+        <div class="font-semibold text-slate-300">Centro Unificado</div>
+        <div>API Factura: <span class="text-amber-300">Modo Ejemplo</span></div>
+      </div>
+    </aside>
 
-      <!-- KPI Cards -->
-      <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Ingresos Mes</p>
-          <div class="mt-2 flex items-baseline justify-between gap-1 flex-wrap">
-            <h2 id="kpiMesActual" class="text-base sm:text-lg font-extrabold text-white">Gs. 0</h2>
-            <span id="kpiVariacion" class="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">+0%</span>
+    <!-- Contenedor Derecho Principal -->
+    <div class="flex-1 min-w-0">
+
+      <!-- Barra Superior -->
+      <header class="sticky top-0 z-30 backdrop-blur-md bg-[#070b14]/85 border-b border-slate-800/80 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="toggleSidebar(true)" class="lg:hidden bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-2 rounded-xl text-xs font-bold">
+              ☰ Menú
+            </button>
+            <img id="logoEmpresa" src="/static/logo.png.jpeg" alt="MEDYSIS Logo" class="w-11 h-11 rounded-xl object-contain bg-white p-1 border border-slate-700/80 shadow-md" />
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 id="nombreEmpresa" class="text-base sm:text-lg font-extrabold tracking-tight text-white">MEDYSIS</h1>
+                <span id="rucEmpresa" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">RUC: 4775796-5</span>
+              </div>
+              <p class="text-xs text-slate-400">Control de Ventas & Licencias · Gs. · Clínicas · Institutos · Sorteos</p>
+            </div>
           </div>
-          <p class="mt-1 text-[11px] text-slate-500">Total: <span id="kpiTotal" class="text-slate-300 font-medium">Gs. 0</span></p>
-        </div>
 
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Cobro Mensual Fijo</p>
-          <h2 id="kpiMrr" class="mt-2 text-base sm:text-lg font-extrabold text-cyan-400">Gs. 0</h2>
-          <p class="mt-1 text-[11px] text-slate-500">Canon mensual activo</p>
-        </div>
+          <div class="flex items-center gap-2 flex-wrap w-full xl:w-auto">
+            <input type="text" id="inputBuscar" oninput="cargarDashboard()" placeholder="Buscar cliente, código o tel..." class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 flex-1 sm:w-44" />
 
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">A Cobrar (30d)</p>
-          <h2 id="kpiProyeccion30" class="mt-2 text-base sm:text-lg font-extrabold text-amber-400">Gs. 0</h2>
-          <p class="mt-1 text-[11px] text-slate-400">Saldos pend.: <span id="kpiSaldosPend" class="text-amber-300 font-bold">Gs. 0</span></p>
-        </div>
+            <select id="filtroRubro" onchange="cargarDashboard()" class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="todos">Todos los Rubros</option>
+              <option value="clinicas">Médicos / Clínicas</option>
+              <option value="institutos">Institutos</option>
+              <option value="sorteos">Sorteos</option>
+            </select>
 
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Retención Cartera</p>
-          <h2 id="kpiRetencion" class="mt-2 text-lg sm:text-xl font-extrabold text-emerald-400">100%</h2>
-          <p class="mt-1 text-[11px] text-slate-500">Operando: <span id="kpiActivas" class="text-slate-200 font-bold">0</span> <span id="kpiGraciaBadge" class="text-orange-400"></span></p>
-        </div>
+            <select id="filtroModelo" onchange="cargarDashboard()" class="bg-slate-900/90 border border-slate-700/80 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="todos">SaaS + Local</option>
+              <option value="saas">Solo SaaS</option>
+              <option value="local">Solo Local</option>
+            </select>
 
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Alertas & Bloqueos</p>
-          <div class="mt-2 flex items-baseline gap-1.5">
-            <h2 id="kpiPorVencer" class="text-lg sm:text-xl font-extrabold text-amber-400">0</h2>
-            <span class="text-[11px] text-slate-400">próx. 15d</span>
+            <a href="/facturas" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Facturas</a>
+            <button type="button" onclick="abrirModalFacturaEjemplo()" class="bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Factura Ej.</button>
+            <button onclick="copiarAliasPago()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Alias</button>
+            <button onclick="abrirAuditoria()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition">Auditoría</button>
+            <a href="/api/ventas/exportar-csv" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition">CSV</a>
+            <button onclick="limpiarDatosDemo()" class="bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Vaciar</button>
+            <button onclick="abrirModalVenta()" class="hidden md:inline-flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-sm px-4 py-2 rounded-xl shadow-lg shadow-cyan-500/25 transition">
+              <span>+ Nueva Venta</span>
+            </button>
+            <button onclick="cerrarSesion()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl transition">Salir</button>
           </div>
-          <p class="mt-1 text-[11px] text-rose-400">
-            Venc: <span id="kpiVencidas" class="font-bold">0</span> ·
-            <span class="text-slate-400">Susp: <span id="kpiSuspendidas" class="font-bold">0</span></span>
-          </p>
         </div>
+      </header>
 
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Ticket Promedio</p>
-          <h2 id="kpiTicket" class="mt-2 text-base sm:text-lg font-extrabold text-indigo-400">Gs. 0</h2>
-          <p class="mt-1 text-[11px] text-slate-500">Por operación</p>
-        </div>
-      </section>
+      <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6 no-print">
 
-      <!-- Gráficos Fila 1 -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="glass-card rounded-2xl p-5 lg:col-span-8">
+        <!-- KPI Cards -->
+        <section id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Ingresos Mes</p>
+            <div class="mt-2 flex items-baseline justify-between gap-1 flex-wrap">
+              <h2 id="kpiMesActual" class="text-base sm:text-lg font-extrabold text-white">Gs. 0</h2>
+              <span id="kpiVariacion" class="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">+0%</span>
+            </div>
+            <p class="mt-1 text-[11px] text-slate-500">Total: <span id="kpiTotal" class="text-slate-300 font-medium">Gs. 0</span></p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Cobro Mensual Fijo</p>
+            <h2 id="kpiMrr" class="mt-2 text-base sm:text-lg font-extrabold text-cyan-400">Gs. 0</h2>
+            <p class="mt-1 text-[11px] text-slate-500">Canon mensual activo</p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">A Cobrar (30d)</p>
+            <h2 id="kpiProyeccion30" class="mt-2 text-base sm:text-lg font-extrabold text-amber-400">Gs. 0</h2>
+            <p class="mt-1 text-[11px] text-slate-400">Saldos pend.: <span id="kpiSaldosPend" class="text-amber-300 font-bold">Gs. 0</span></p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Retención Cartera</p>
+            <h2 id="kpiRetencion" class="mt-2 text-lg sm:text-xl font-extrabold text-emerald-400">100%</h2>
+            <p class="mt-1 text-[11px] text-slate-500">Operando: <span id="kpiActivas" class="text-slate-200 font-bold">0</span> <span id="kpiGraciaBadge" class="text-orange-400"></span></p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Alertas & Bloqueos</p>
+            <div class="mt-2 flex items-baseline gap-1.5">
+              <h2 id="kpiPorVencer" class="text-lg sm:text-xl font-extrabold text-amber-400">0</h2>
+              <span class="text-[11px] text-slate-400">próx. 15d</span>
+            </div>
+            <p class="mt-1 text-[11px] text-rose-400">
+              Venc: <span id="kpiVencidas" class="font-bold">0</span> ·
+              <span class="text-slate-400">Susp: <span id="kpiSuspendidas" class="font-bold">0</span></span>
+            </p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4">
+            <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Ticket Promedio</p>
+            <h2 id="kpiTicket" class="mt-2 text-base sm:text-lg font-extrabold text-indigo-400">Gs. 0</h2>
+            <p class="mt-1 text-[11px] text-slate-500">Por operación</p>
+          </div>
+        </section>
+
+        <!-- Gráficos Fila 1 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="glass-card rounded-2xl p-5 lg:col-span-8">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-base font-bold text-white">Evolución de Ingresos por Vertical (Gs.)</h3>
+                <p class="text-xs text-slate-400">Clínicas, Institutos y Sorteos (Últimos 6 meses)</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">Guaraníes</span>
+            </div>
+            <div id="chartEvolucion" class="w-full h-72 sm:h-80"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 lg:col-span-4">
+            <div class="mb-3">
+              <h3 class="text-base font-bold text-white">Participación por Rubro</h3>
+              <p class="text-xs text-slate-400">Distribución porcentual en Gs.</p>
+            </div>
+            <div id="chartRubros" class="w-full h-72 sm:h-80"></div>
+          </div>
+        </section>
+
+        <!-- Gráficos Fila 2 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="glass-card rounded-2xl p-5 lg:col-span-5">
+            <div class="mb-3">
+              <h3 class="text-base font-bold text-white">SaaS vs. Licencia Local (Gs.)</h3>
+              <p class="text-xs text-slate-400">Recurrente nube frente a local</p>
+            </div>
+            <div id="chartSaasLocal" class="w-full h-64"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 lg:col-span-4">
+            <div class="mb-3">
+              <h3 class="text-base font-bold text-white">Radar de Cobranza Próxima</h3>
+              <p class="text-xs text-slate-400">Cánones y saldos a cobrar en 7, 15 y 30 días</p>
+            </div>
+            <div id="chartProyeccion" class="w-full h-64"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 lg:col-span-3 flex flex-col">
+            <div class="mb-3">
+              <h3 class="text-base font-bold text-white">Top Clientes (LTV)</h3>
+              <p class="text-xs text-slate-400">Mayor facturación acumulada</p>
+            </div>
+            <div id="listaTopClientes" class="space-y-2.5 flex-1 overflow-y-auto"></div>
+          </div>
+        </section>
+
+        <!-- Control de Licencias -->
+        <section class="glass-card rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Control de Licencias, Canon Mensual y Cobro WhatsApp</h3>
+              <p class="text-xs text-slate-400">Muestra canon mensual, saldo pendiente y fecha de vencimiento real</p>
+            </div>
+            <select id="filtroEstadoLic" onchange="cargarDashboard()" class="bg-slate-900 border border-slate-700 text-xs rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="todos">Todos los estados</option>
+              <option value="por_vencer">Por vencer (≤15d)</option>
+              <option value="en_gracia">En gracia</option>
+              <option value="vencida">Vencidas</option>
+              <option value="suspendida">Suspendidas</option>
+              <option value="activa">Activas</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                  <th class="py-2.5 pr-3">Cliente / Licencia</th>
+                  <th class="py-2.5 px-2">Canon Mensual / Saldo</th>
+                  <th class="py-2.5 px-2">Vence / Conexión</th>
+                  <th class="py-2.5 px-2">Estado</th>
+                  <th class="py-2.5 pl-2 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaLicencias" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Últimas Ventas -->
+        <section class="glass-card rounded-2xl p-5">
           <div class="flex items-center justify-between mb-3">
             <div>
-              <h3 class="text-base font-bold text-white">Evolución de Ingresos por Vertical (Gs.)</h3>
-              <p class="text-xs text-slate-400">Clínicas, Institutos y Sorteos (Últimos 6 meses)</p>
+              <h3 class="text-base font-bold text-white">Movimientos Comerciales</h3>
+              <p class="text-xs text-slate-400">Cobros efectivamente ingresados a caja</p>
             </div>
-            <span class="text-xs px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">Guaraníes</span>
           </div>
-          <div id="chartEvolucion" class="w-full h-72 sm:h-80"></div>
-        </div>
-
-        <div class="glass-card rounded-2xl p-5 lg:col-span-4">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-white">Participación por Rubro</h3>
-            <p class="text-xs text-slate-400">Distribución porcentual en Gs.</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                  <th class="py-2.5 pr-3">Fecha</th>
+                  <th class="py-2.5 px-2">Cliente</th>
+                  <th class="py-2.5 px-2">Rubro / Modelo</th>
+                  <th class="py-2.5 px-2">Operación / Plan</th>
+                  <th class="py-2.5 px-2 text-right">Cobrado</th>
+                  <th class="py-2.5 pl-2 text-right">Gestión</th>
+                </tr>
+              </thead>
+              <tbody id="tablaVentas" class="divide-y divide-slate-800/60"></tbody>
+            </table>
           </div>
-          <div id="chartRubros" class="w-full h-72 sm:h-80"></div>
-        </div>
-      </section>
+        </section>
 
-      <!-- Gráficos Fila 2 -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="glass-card rounded-2xl p-5 lg:col-span-5">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-white">SaaS vs. Licencia Local (Gs.)</h3>
-            <p class="text-xs text-slate-400">Recurrente nube frente a local</p>
-          </div>
-          <div id="chartSaasLocal" class="w-full h-64"></div>
-        </div>
-
-        <div class="glass-card rounded-2xl p-5 lg:col-span-4">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-white">Radar de Cobranza Próxima</h3>
-            <p class="text-xs text-slate-400">Cánones y saldos a cobrar en 7, 15 y 30 días</p>
-          </div>
-          <div id="chartProyeccion" class="w-full h-64"></div>
-        </div>
-
-        <div class="glass-card rounded-2xl p-5 lg:col-span-3 flex flex-col">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-white">Top Clientes (LTV)</h3>
-            <p class="text-xs text-slate-400">Mayor facturación acumulada</p>
-          </div>
-          <div id="listaTopClientes" class="space-y-2.5 flex-1 overflow-y-auto"></div>
-        </div>
-      </section>
-
-      <!-- Control de Licencias -->
-      <section class="glass-card rounded-2xl p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div>
-            <h3 class="text-base font-bold text-white">Control de Licencias, Canon Mensual y Cobro WhatsApp</h3>
-            <p class="text-xs text-slate-400">Muestra canon mensual, saldo pendiente y fecha de vencimiento real</p>
-          </div>
-          <select id="filtroEstadoLic" onchange="cargarDashboard()" class="bg-slate-900 border border-slate-700 text-xs rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500">
-            <option value="todos">Todos los estados</option>
-            <option value="por_vencer">Por vencer (≤15d)</option>
-            <option value="en_gracia">En gracia</option>
-            <option value="vencida">Vencidas</option>
-            <option value="suspendida">Suspendidas</option>
-            <option value="activa">Activas</option>
-          </select>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
-                <th class="py-2.5 pr-3">Cliente / Licencia</th>
-                <th class="py-2.5 px-2">Canon Mensual / Saldo</th>
-                <th class="py-2.5 px-2">Vence / Conexión</th>
-                <th class="py-2.5 px-2">Estado</th>
-                <th class="py-2.5 pl-2 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody id="tablaLicencias" class="divide-y divide-slate-800/60"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Últimas Ventas -->
-      <section class="glass-card rounded-2xl p-5">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h3 class="text-base font-bold text-white">Movimientos Comerciales</h3>
-            <p class="text-xs text-slate-400">Cobros efectivamente ingresados a caja</p>
-          </div>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
-                <th class="py-2.5 pr-3">Fecha</th>
-                <th class="py-2.5 px-2">Cliente</th>
-                <th class="py-2.5 px-2">Rubro / Modelo</th>
-                <th class="py-2.5 px-2">Operación / Plan</th>
-                <th class="py-2.5 px-2 text-right">Cobrado</th>
-                <th class="py-2.5 pl-2 text-right">Gestión</th>
-              </tr>
-            </thead>
-            <tbody id="tablaVentas" class="divide-y divide-slate-800/60"></tbody>
-          </table>
-        </div>
-      </section>
-
-    </main>
+      </main>
+    </div>
 
     <!-- Botón Flotante Móvil -->
     <button onclick="abrirModalVenta()" class="md:hidden fixed bottom-5 right-5 z-40 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-5 py-3.5 rounded-full shadow-2xl shadow-cyan-500/40 flex items-center gap-2 active:scale-95 transition no-print">
@@ -530,6 +588,59 @@
       </div>
     </div>
 
+    <!-- Modal 7: Factura Electrónica (Ejemplo / Simulación) -->
+    <div id="modalFacturaEjemplo" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+      <div class="bg-[#0d1424] border border-slate-700/80 w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto shadow-2xl">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h3 class="text-lg font-bold text-white">Factura Electrónica (Ejemplo)</h3>
+            <p class="text-xs text-amber-300">Simula emisión con N.º y CDC de ejemplo mientras llega la API oficial</p>
+          </div>
+          <button onclick="document.getElementById('modalFacturaEjemplo').classList.add('hidden')" class="text-slate-400 hover:text-white text-xl px-2">&times;</button>
+        </div>
+
+        <form id="formFacturaEjemplo" onsubmit="emitirFacturaEjemplo(event)" class="mt-4 space-y-3 text-sm">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Cliente *</label>
+              <input type="text" id="fe_cliente" required placeholder="Ej: Clínica San Roque" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">RUC o CI *</label>
+              <input type="text" id="fe_ruc" required placeholder="80012345-6" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">WhatsApp Cliente</label>
+              <input type="text" id="fe_telefono" placeholder="0981123456" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Monto (Gs.) *</label>
+              <input type="number" step="1" id="fe_monto" required placeholder="300000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Concepto / Plan *</label>
+            <input type="text" id="fe_concepto" required placeholder="Canon mensual licencia MEDYSIS" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          </div>
+
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="fe_registrar_iva" checked class="rounded bg-slate-900 border-slate-600 text-cyan-500 focus:ring-0" />
+            <span>Registrar también como Venta en Control de Facturas & IVA</span>
+          </label>
+
+          <button type="submit" class="w-full bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold py-2.5 rounded-xl transition">
+            Generar Factura de Ejemplo
+          </button>
+        </form>
+
+        <div id="resultadoFacturaEjemplo" class="hidden mt-4 p-3.5 rounded-xl bg-slate-900/95 border border-cyan-500/30 space-y-2.5 text-xs"></div>
+      </div>
+    </div>
+
   </div>
 
   <script>
@@ -556,6 +667,74 @@
       el.classList.remove('hidden');
       setTimeout(() => el.classList.add('hidden'), 2600);
     };
+
+    function toggleSidebar(abrir) {
+      const aside = document.getElementById('sidebarMenu');
+      const overlay = document.getElementById('sidebarOverlay');
+      if (!aside || !overlay) return;
+      if (abrir) {
+        aside.classList.remove('-translate-x-full');
+        overlay.classList.remove('hidden');
+      } else {
+        aside.classList.add('-translate-x-full');
+        overlay.classList.add('hidden');
+      }
+    }
+
+    function abrirModalFacturaEjemplo(ventaId = null) {
+      document.getElementById('resultadoFacturaEjemplo').classList.add('hidden');
+      if (ventaId) {
+        const v = ventasCache.find(x => x.id === ventaId);
+        if (v) {
+          document.getElementById('fe_cliente').value = v.cliente || '';
+          document.getElementById('fe_ruc').value = '80012345-6';
+          document.getElementById('fe_telefono').value = '';
+          document.getElementById('fe_monto').value = v.monto || '';
+          document.getElementById('fe_concepto').value = v.plan || 'Servicio MEDYSIS';
+        }
+      }
+      document.getElementById('modalFacturaEjemplo').classList.remove('hidden');
+    }
+
+    async function emitirFacturaEjemplo(e) {
+      e.preventDefault();
+      const payload = {
+        cliente_nombre: document.getElementById('fe_cliente').value,
+        ruc_ci: document.getElementById('fe_ruc').value,
+        telefono: document.getElementById('fe_telefono').value,
+        monto: document.getElementById('fe_monto').value,
+        concepto: document.getElementById('fe_concepto').value,
+        registrar_en_iva: document.getElementById('fe_registrar_iva').checked
+      };
+
+      try {
+        const res = await fetch('/api/facturacion-electronica/emitir-ejemplo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 401) return mostrarLogin();
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || data.detail || 'Error al emitir ejemplo');
+
+        const c = data.comprobante;
+        const box = document.getElementById('resultadoFacturaEjemplo');
+        box.innerHTML = `
+          <div class="font-bold text-cyan-300">Comprobante de Ejemplo Generado</div>
+          <div class="text-slate-300">N.º: <span class="font-mono text-white">${c.nro_factura}</span></div>
+          <div class="text-slate-300 break-all">CDC (simulado): <span class="font-mono text-amber-300">${c.cdc}</span></div>
+          <div class="text-slate-300">Cliente: <span class="text-white">${c.cliente}</span> (${c.ruc_ci})</div>
+          <div class="text-slate-300">Total: <span class="font-bold text-emerald-400">${formatoGuaranies(c.total)}</span> · IVA 10%: ${formatoGuaranies(c.iva_10)}</div>
+          <div class="pt-1 flex gap-2">
+            <a href="${c.whatsapp_url}" target="_blank" class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg">Enviar por WhatsApp</a>
+          </div>
+        `;
+        box.classList.remove('hidden');
+        mostrarToast('Factura de ejemplo generada');
+      } catch (err) {
+        mostrarToast(err.message, 'err');
+      }
+    }
 
     function ajustarCanonSugerido() {
       const dias = parseInt(document.getElementById('dias_vigencia').value || '30');
@@ -1175,6 +1354,7 @@
           <td class="py-2.5 px-2 text-slate-300">${v.plan} <span class="text-xs text-slate-500">(${v.tipo_operacion.replace('_', ' ')})</span></td>
           <td class="py-2.5 px-2 text-right font-bold text-emerald-400">${formatoGuaranies(v.monto)}</td>
           <td class="py-2.5 pl-2 text-right whitespace-nowrap space-x-1">
+            <button onclick="abrirModalFacturaEjemplo(${v.id})" class="px-2 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 text-amber-300 text-xs">Factura Ej.</button>
             <button onclick="abrirComprobante(${v.id})" class="px-2 py-1 rounded-lg bg-cyan-950/70 hover:bg-cyan-900/70 text-cyan-300 text-xs">Recibo</button>
             <button onclick="abrirModalEditarVenta(${v.id})" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">Editar</button>
             <button onclick="eliminarVenta(${v.id})" class="px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 text-xs">Anular</button>
