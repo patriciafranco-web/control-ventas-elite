@@ -299,7 +299,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.6.0",
+    version="3.6.1",
     lifespan=lifespan,
 )
 
@@ -388,9 +388,14 @@ def pwa_manifest():
 def pwa_service_worker():
     js_code = """
     self.addEventListener('install', (e) => self.skipWaiting());
-    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+    self.addEventListener('activate', (e) => {
+      e.waitUntil(
+        caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .then(() => self.clients.claim())
+      );
+    });
     self.addEventListener('fetch', (e) => {
-      e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+      e.respondWith(fetch(e.request));
     });
     """
     return Response(content=js_code, media_type="application/javascript")
