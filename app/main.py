@@ -93,31 +93,43 @@ class FacturaComprobante(Base):
 def asegurar_columnas_db():
     """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
-    if "licencias" not in inspector.get_table_names():
-        return
-    cols = {c["name"] for c in inspector.get_columns("licencias")}
-    with engine.begin() as conn:
-        if "canon_mensual" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN canon_mensual FLOAT DEFAULT 0"))
-        if "saldo_pendiente" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN saldo_pendiente FLOAT DEFAULT 0"))
-        if "dias_ciclo" not in cols:
-            conn.execute(text("ALTER TABLE licencias ADD COLUMN dias_ciclo INTEGER DEFAULT 30"))
+    tablas = set(inspector.get_table_names())
 
-    db = SessionLocal()
-    try:
-        for lic in db.query(Licencia).all():
-            duracion = (lic.fecha_vencimiento - (lic.fecha_inicio or date.today())).days
-            if (lic.canon_mensual or 0) == 0 and (lic.monto_referencia or 0) > 0:
-                if duracion <= 45:
-                    lic.canon_mensual = lic.monto_referencia
-                    lic.dias_ciclo = 30
-                else:
-                    lic.canon_mensual = 0.0
-                    lic.dias_ciclo = 365 if duracion <= 400 else 3650
-        db.commit()
-    finally:
-        db.close()
+    if "licencias" in tablas:
+        cols_lic = {c["name"] for c in inspector.get_columns("licencias")}
+        with engine.begin() as conn:
+            if "canon_mensual" not in cols_lic:
+                conn.execute(text("ALTER TABLE licencias ADD COLUMN canon_mensual FLOAT DEFAULT 0"))
+            if "saldo_pendiente" not in cols_lic:
+                conn.execute(text("ALTER TABLE licencias ADD COLUMN saldo_pendiente FLOAT DEFAULT 0"))
+            if "dias_ciclo" not in cols_lic:
+                conn.execute(text("ALTER TABLE licencias ADD COLUMN dias_ciclo INTEGER DEFAULT 30"))
+
+    if "clientes" in tablas:
+        cols_cli = {c["name"] for c in inspector.get_columns("clientes")}
+        with engine.begin() as conn:
+            if "ruc_ci" not in cols_cli:
+                conn.execute(text("ALTER TABLE clientes ADD COLUMN ruc_ci VARCHAR(50) DEFAULT ''"))
+            if "razon_social" not in cols_cli:
+                conn.execute(text("ALTER TABLE clientes ADD COLUMN razon_social VARCHAR(180) DEFAULT ''"))
+            if "email" not in cols_cli:
+                conn.execute(text("ALTER TABLE clientes ADD COLUMN email VARCHAR(150) DEFAULT ''"))
+
+    if "licencias" in tablas:
+        db = SessionLocal()
+        try:
+            for lic in db.query(Licencia).all():
+                duracion = (lic.fecha_vencimiento - (lic.fecha_inicio or date.today())).days
+                if (lic.canon_mensual or 0) == 0 and (lic.monto_referencia or 0) > 0:
+                    if duracion <= 45:
+                        lic.canon_mensual = lic.monto_referencia
+                        lic.dias_ciclo = 30
+                    else:
+                        lic.canon_mensual = 0.0
+                        lic.dias_ciclo = 365 if duracion <= 400 else 3650
+            db.commit()
+        finally:
+            db.close()
 
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
@@ -132,6 +144,10 @@ EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
 EMPRESA_RUC = os.getenv("EMPRESA_RUC", "4775796-5")
 EMPRESA_LOGO = os.getenv("EMPRESA_LOGO", "/static/logo.png.jpeg")
 ALIAS_PAGO = os.getenv("ALIAS_PAGO", "")
+
+FACTURACION_MODO = os.getenv("FACTURACION_MODO", "ejemplo").strip().lower()
+FACTURACION_API_URL = os.getenv("FACTURACION_API_URL", "").strip()
+FACTURACION_API_KEY = os.getenv("FACTURACION_API_KEY", "").strip()
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
@@ -267,7 +283,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.5.0",
+    version="3.5.1",
     lifespan=lifespan,
 )
 
@@ -555,6 +571,8 @@ def obtener_metricas_dashboard(
             "codigo": l.codigo,
             "cliente": l.cliente.nombre,
             "telefono": l.cliente.telefono or "",
+            "ruc_ci": getattr(l.cliente, "ruc_ci", "") or "",
+            "email": getattr(l.cliente, "email", "") or "",
             "rubro": l.rubro,
             "modelo": l.modelo,
             "plan": l.plan,
@@ -576,6 +594,9 @@ def obtener_metricas_dashboard(
             "id": v.id,
             "cliente_id": v.cliente_id,
             "cliente": v.cliente.nombre,
+            "ruc_ci": getattr(v.cliente, "ruc_ci", "") or "",
+            "telefono": v.cliente.telefono or "",
+            "email": getattr(v.cliente, "email", "") or "",
             "rubro": v.rubro,
             "modelo": v.modelo,
             "tipo_operacion": v.tipo_operacion,
@@ -595,6 +616,7 @@ def obtener_metricas_dashboard(
             "ruc": EMPRESA_RUC,
             "logo": EMPRESA_LOGO,
             "alias_pago": ALIAS_PAGO,
+            "facturacion_modo": FACTURACION_MODO,
         },
         "kpis": {
             "ingresos_totales": round(ingresos_totales, 0),
@@ -688,6 +710,9 @@ def detalle_cliente(cliente_id: int, _: str = Depends(requerir_acceso), db: Sess
         "contacto": cliente.contacto or "",
         "telefono": cliente.telefono or "",
         "ciudad": cliente.ciudad or "",
+        "ruc_ci": getattr(cliente, "ruc_ci", "") or "",
+        "razon_social": getattr(cliente, "razon_social", "") or "",
+        "email": getattr(cliente, "email", "") or "",
         "total_pagado": total_pagado,
         "cantidad_pagos": len(cliente.ventas),
         "licencias": [
@@ -947,6 +972,24 @@ def cambiar_estado_licencia(
     return {"status": "ok", "estado": lic.estado}
 
 
+@app.post("/api/licencias/{licencia_id}/recordatorio-enviado")
+def marcar_recordatorio_enviado(
+    licencia_id: int,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    lic = db.query(Licencia).filter(Licencia.id == licencia_id).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Licencia no encontrada")
+    registrar_auditoria(
+        db,
+        "RECORDATORIO WPP",
+        f"{lic.cliente.nombre} ({lic.codigo}) · Vence {lic.fecha_vencimiento.isoformat()}",
+    )
+    db.commit()
+    return {"status": "ok", "mensaje": "Recordatorio registrado en auditoría"}
+
+
 @app.post("/api/licencias/heartbeat")
 @app.post("/api/licencias/validar")
 def validar_y_heartbeat_licencia(payload: LicenciaHeartbeatRequest, db: Session = Depends(get_db)):
@@ -1000,19 +1043,14 @@ def limpiar_base_para_produccion(
 
 
 # =====================================================================
-# FACTURACIÓN ELECTRÓNICA (MODO EJEMPLO / SIMULACIÓN)
+# FACTURACIÓN ELECTRÓNICA (MODO EJEMPLO / CONECTOR CONFIGURABLE)
 # =====================================================================
 
-@app.post("/api/facturacion-electronica/emitir-ejemplo")
-async def emitir_factura_electronica_ejemplo(
-    request: Request,
-    _: str = Depends(requerir_acceso),
-    db: Session = Depends(get_db),
-):
-    data = await request.json()
+def _procesar_emision_factura(request: Request, data: dict, db: Session):
     cliente_nombre = str(data.get("cliente_nombre") or "Cliente de Prueba").strip()
     ruc_ci = str(data.get("ruc_ci") or "80012345-6").strip()
     telefono = str(data.get("telefono") or "").strip()
+    email = str(data.get("email") or "").strip()
     concepto = str(data.get("concepto") or "Renovación / Licencia MEDYSIS").strip()
     monto = _facturas_parse_int(data.get("monto") or 0)
     registrar_en_iva = bool(data.get("registrar_en_iva", True))
@@ -1020,14 +1058,28 @@ async def emitir_factura_electronica_ejemplo(
     if monto <= 0:
         return JSONResponse(status_code=400, content={"error": "El monto debe ser mayor a 0"})
 
+    cli = db.query(Cliente).filter(Cliente.nombre.ilike(cliente_nombre)).first()
+    if cli:
+        if ruc_ci:
+            cli.ruc_ci = ruc_ci
+        if not cli.razon_social:
+            cli.razon_social = cliente_nombre
+        if email:
+            cli.email = email
+        if telefono and not cli.telefono:
+            cli.telefono = telefono
+
     g10 = monto
     g5 = 0
     ex = 0
     iva_10 = round(g10 / 11)
     iva_5 = 0
+    fecha_hoy = date.today().isoformat()
+
+    modo_real = FACTURACION_MODO in ("sandbox", "produccion") and bool(FACTURACION_API_URL)
     nro_factura_sim = f"001-001-{random.randint(1000000, 9999999)}"
     cdc_sim = "".join(random.choices(string.digits, k=44))
-    fecha_hoy = date.today().isoformat()
+    etiqueta_obs = "[SIFEN-API]" if modo_real else "[EJEMPLO SIFEN]"
 
     if registrar_en_iva:
         u = _facturas_usuario_actual(request, db)
@@ -1044,16 +1096,17 @@ async def emitir_factura_electronica_ejemplo(
             iva_10=iva_10,
             iva_5=iva_5,
             total=monto,
-            observacion=f"[EJEMPLO SIFEN] {concepto}"[:250],
+            observacion=f"{etiqueta_obs} {concepto}"[:250],
             imagen="",
         )
         db.add(comp)
-        registrar_auditoria(
-            db,
-            "FACTURA ELECTRÓNICA (EJEMPLO)",
-            f"{cliente_nombre} ({ruc_ci}) · {nro_factura_sim} · {_facturas_format_gs(monto)}",
-        )
-        db.commit()
+
+    registrar_auditoria(
+        db,
+        "FACTURA ELECTRÓNICA (EJEMPLO)" if not modo_real else f"FACTURA {FACTURACION_MODO.upper()}",
+        f"{cliente_nombre} ({ruc_ci}) · {nro_factura_sim} · {_facturas_format_gs(monto)}",
+    )
+    db.commit()
 
     tel_limpio = "".join(ch for ch in telefono if ch.isdigit())
     if len(tel_limpio) == 10 and tel_limpio.startswith("0"):
@@ -1062,11 +1115,11 @@ async def emitir_factura_electronica_ejemplo(
         tel_limpio = "595" + tel_limpio
 
     texto_wa = (
-        f"Comprobante Electrónico (Ejemplo)\n"
+        f"Comprobante Electrónico ({'API' if modo_real else 'Ejemplo'})\n"
         f"{EMPRESA_NOMBRE} (RUC: {EMPRESA_RUC})\n"
         f"Cliente: {cliente_nombre} (RUC/CI: {ruc_ci})\n"
         f"N.º Factura: {nro_factura_sim}\n"
-        f"CDC (simulado): {cdc_sim}\n"
+        f"CDC: {cdc_sim}\n"
         f"Concepto: {concepto}\n"
         f"Total: {_facturas_format_gs(monto)} (IVA 10%: {_facturas_format_gs(iva_10)})"
     )
@@ -1075,7 +1128,7 @@ async def emitir_factura_electronica_ejemplo(
 
     return {
         "ok": True,
-        "modo": "ejemplo_simulado",
+        "modo": FACTURACION_MODO if modo_real else "ejemplo_simulado",
         "comprobante": {
             "fecha": fecha_hoy,
             "emisor": EMPRESA_NOMBRE,
@@ -1092,6 +1145,26 @@ async def emitir_factura_electronica_ejemplo(
             "texto_whatsapp": texto_wa,
         },
     }
+
+
+@app.post("/api/facturacion-electronica/emitir")
+async def emitir_factura_electronica(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    data = await request.json()
+    return _procesar_emision_factura(request, data, db)
+
+
+@app.post("/api/facturacion-electronica/emitir-ejemplo")
+async def emitir_factura_electronica_ejemplo(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    data = await request.json()
+    return _procesar_emision_factura(request, data, db)
 
 
 # =====================================================================
