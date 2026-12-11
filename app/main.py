@@ -299,7 +299,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.6.1",
+    version="3.7.0",
     lifespan=lifespan,
 )
 
@@ -1064,8 +1064,130 @@ def limpiar_base_para_produccion(
 
 
 # =====================================================================
-# GESTIÓN COMERCIAL: PROSPECTOS, DEMOS Y UPGRADE
+# GESTIÓN COMERCIAL: PRESUPUESTOS PDF, PROSPECTOS, DEMOS Y UPGRADE
 # =====================================================================
+
+@app.post("/api/comercial/presupuesto-pdf")
+async def generar_presupuesto_pdf(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+):
+    data = await request.json()
+    cliente = str(data.get("cliente") or "Cliente / Institución").strip()
+    telefono = str(data.get("telefono") or "-").strip()
+    plan = str(data.get("plan") or "MEDYSIS").strip()
+    modelo = str(data.get("modelo") or "SaaS").strip()
+    ciclo = str(data.get("ciclo") or "Mensual").strip()
+    monto = _facturas_parse_int(data.get("monto") or 0)
+    implementacion = _facturas_parse_int(data.get("implementacion") or 0)
+    descuento = _facturas_parse_int(data.get("descuento") or 0)
+    notas = str(data.get("notas") or "").strip()
+
+    subtotal = max(0, monto + implementacion - descuento)
+    validez = (date.today() + timedelta(days=15)).isoformat()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=1.6 * cm,
+        rightMargin=1.6 * cm,
+        topMargin=1.6 * cm,
+        bottomMargin=1.6 * cm,
+    )
+
+    styles = getSampleStyleSheet()
+    titulo = ParagraphStyle("PresTitulo", parent=styles["Heading1"], fontSize=16, textColor=colors.HexColor("#0f172a"), spaceAfter=4)
+    sub = ParagraphStyle("PresSub", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#475569"), spaceAfter=12)
+    sec = ParagraphStyle("PresSec", parent=styles["Heading2"], fontSize=11, textColor=colors.HexColor("#1e293b"), spaceBefore=10, spaceAfter=6)
+    normal = ParagraphStyle("PresNorm", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#0f172a"), leading=13)
+
+    elementos = []
+    logo_path = os.path.join(BASE_DIR, EMPRESA_LOGO.lstrip("/")) if EMPRESA_LOGO else ""
+    if logo_path and os.path.exists(logo_path):
+        try:
+            elementos.append(RLImage(logo_path, width=2.2 * cm, height=2.2 * cm))
+            elementos.append(Spacer(1, 6))
+        except Exception:
+            pass
+
+    elementos.append(Paragraph(f"PRESUPUESTO DE SOFTWARE — {escape(EMPRESA_NOMBRE)}", titulo))
+    elementos.append(
+        Paragraph(
+            f"RUC: <b>{escape(EMPRESA_RUC)}</b> &nbsp;|&nbsp; Fecha: <b>{date.today().isoformat()}</b> &nbsp;|&nbsp; Válido hasta: <b>{validez}</b>",
+            sub,
+        )
+    )
+
+    datos_cliente = [
+        ["Cliente / Institución", escape(cliente), "WhatsApp / Tel.", escape(telefono or "-")],
+        ["Plan / Solución", escape(plan), "Modalidad / Ciclo", f"{escape(modelo)} · {escape(ciclo)}"],
+    ]
+    t_cli = Table(datos_cliente, colWidths=[3.4 * cm, 5.8 * cm, 3.4 * cm, 5.2 * cm])
+    t_cli.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
+                ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#f1f5f9")),
+                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elementos.append(t_cli)
+    elementos.append(Spacer(1, 10))
+
+    elementos.append(Paragraph("Detalle de la Propuesta", sec))
+    filas_conceptos = [
+        ["Concepto", "Detalle", "Importe"],
+        [f"Licencia / Plan ({escape(ciclo)})", f"{escape(plan)} ({escape(modelo)})", _facturas_format_gs(monto)],
+    ]
+    if implementacion > 0:
+        filas_conceptos.append(["Implementación / Puesta en marcha", "Configuración inicial y capacitación", _facturas_format_gs(implementacion)])
+    if descuento > 0:
+        filas_conceptos.append(["Bonificación / Descuento", "Ajuste comercial aplicado", f"- {_facturas_format_gs(descuento)}"])
+    filas_conceptos.append(["TOTAL ESTIMADO", "", _facturas_format_gs(subtotal)])
+
+    t_det = Table(filas_conceptos, colWidths=[6.5 * cm, 7.5 * cm, 3.8 * cm])
+    t_det.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+                ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#f1f5f9")),
+                ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elementos.append(t_det)
+
+    if notas:
+        elementos.append(Spacer(1, 10))
+        elementos.append(Paragraph("Observaciones", sec))
+        elementos.append(Paragraph(escape(notas), normal))
+
+    if ALIAS_PAGO:
+        elementos.append(Spacer(1, 10))
+        elementos.append(Paragraph(f"Datos de pago / Alias: <b>{escape(ALIAS_PAGO)}</b>", normal))
+
+    doc.build(elementos)
+    buffer.seek(0)
+
+    nombre_archivo = f"Presupuesto_{re.sub(r'[^A-Za-z0-9_-]+', '_', cliente) or 'MEDYSIS'}_{date.today().isoformat()}.pdf"
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={nombre_archivo}"},
+    )
+
 
 @app.get("/api/comercial/resumen")
 def resumen_comercial(_: str = Depends(requerir_acceso), db: Session = Depends(get_db)):
