@@ -9,6 +9,7 @@ import random
 import re
 import string
 import time
+import urllib.parse
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
@@ -262,7 +263,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias Élite",
-    version="3.4.3",
+    version="3.4.4",
     lifespan=lifespan,
 )
 
@@ -992,6 +993,101 @@ def limpiar_base_para_produccion(
     db.query(AuditoriaLog).delete()
     db.commit()
     return {"status": "ok", "mensaje": "Base limpiada. Listo para cargar clientes reales."}
+
+
+# =====================================================================
+# FACTURACIÓN ELECTRÓNICA (MODO EJEMPLO / SIMULACIÓN)
+# =====================================================================
+
+@app.post("/api/facturacion-electronica/emitir-ejemplo")
+async def emitir_factura_electronica_ejemplo(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    data = await request.json()
+    cliente_nombre = str(data.get("cliente_nombre") or "Cliente de Prueba").strip()
+    ruc_ci = str(data.get("ruc_ci") or "80012345-6").strip()
+    telefono = str(data.get("telefono") or "").strip()
+    concepto = str(data.get("concepto") or "Renovación / Licencia MEDYSIS").strip()
+    monto = _facturas_parse_int(data.get("monto") or 0)
+    registrar_en_iva = bool(data.get("registrar_en_iva", True))
+
+    if monto <= 0:
+        return JSONResponse(status_code=400, content={"error": "El monto debe ser mayor a 0"})
+
+    g10 = monto
+    g5 = 0
+    ex = 0
+    iva_10 = round(g10 / 11)
+    iva_5 = 0
+    nro_factura_sim = f"001-001-{random.randint(1000000, 9999999)}"
+    cdc_sim = "".join(random.choices(string.digits, k=44))
+    fecha_hoy = date.today().isoformat()
+
+    if registrar_en_iva:
+        u = _facturas_usuario_actual(request, db)
+        comp = FacturaComprobante(
+            usuario_id=u.id,
+            tipo="venta",
+            fecha=fecha_hoy,
+            entidad=cliente_nombre,
+            ruc=ruc_ci,
+            nro_factura=nro_factura_sim,
+            gravada_10=g10,
+            gravada_5=g5,
+            exenta=ex,
+            iva_10=iva_10,
+            iva_5=iva_5,
+            total=monto,
+            observacion=f"[EJEMPLO SIFEN] {concepto}"[:250],
+            imagen="",
+        )
+        db.add(comp)
+        registrar_auditoria(
+            db,
+            "FACTURA ELECTRÓNICA (EJEMPLO)",
+            f"{cliente_nombre} ({ruc_ci}) · {nro_factura_sim} · {_facturas_format_gs(monto)}",
+        )
+        db.commit()
+
+    tel_limpio = "".join(ch for ch in telefono if ch.isdigit())
+    if len(tel_limpio) == 10 and tel_limpio.startswith("0"):
+        tel_limpio = "595" + tel_limpio[1:]
+    elif len(tel_limpio) == 9 and tel_limpio.startswith("9"):
+        tel_limpio = "595" + tel_limpio
+
+    texto_wa = (
+        f"Comprobante Electrónico (Ejemplo)\n"
+        f"{EMPRESA_NOMBRE} (RUC: {EMPRESA_RUC})\n"
+        f"Cliente: {cliente_nombre} (RUC/CI: {ruc_ci})\n"
+        f"N.º Factura: {nro_factura_sim}\n"
+        f"CDC (simulado): {cdc_sim}\n"
+        f"Concepto: {concepto}\n"
+        f"Total: {_facturas_format_gs(monto)} (IVA 10%: {_facturas_format_gs(iva_10)})"
+    )
+    codificado = urllib.parse.quote(texto_wa)
+    wa_url = f"https://wa.me/{tel_limpio}?text={codificado}" if tel_limpio else f"https://wa.me/?text={codificado}"
+
+    return {
+        "ok": True,
+        "modo": "ejemplo_simulado",
+        "comprobante": {
+            "fecha": fecha_hoy,
+            "emisor": EMPRESA_NOMBRE,
+            "ruc_emisor": EMPRESA_RUC,
+            "cliente": cliente_nombre,
+            "ruc_ci": ruc_ci,
+            "nro_factura": nro_factura_sim,
+            "cdc": cdc_sim,
+            "concepto": concepto,
+            "total": monto,
+            "iva_10": iva_10,
+            "registrado_en_iva": registrar_en_iva,
+            "whatsapp_url": wa_url,
+            "texto_whatsapp": texto_wa,
+        },
+    }
 
 
 # =====================================================================
