@@ -106,6 +106,24 @@ class Prospecto(Base):
     creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
 
 
+class PresupuestoGuardado(Base):
+    __tablename__ = "presupuestos_guardados"
+
+    id = Column(Integer, primary_key=True, index=True)
+    numero = Column(String(30), index=True, nullable=False)
+    cliente = Column(String(150), nullable=False)
+    telefono = Column(String(50), default="")
+    plan = Column(String(120), default="")
+    modelo = Column(String(30), default="SaaS")
+    ciclo = Column(String(30), default="Mensual")
+    monto = Column(Integer, default=0)
+    implementacion = Column(Integer, default=0)
+    descuento = Column(Integer, default=0)
+    total = Column(Integer, default=0)
+    notas = Column(String(255), default="")
+    creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
+
+
 def asegurar_columnas_db():
     """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
@@ -299,7 +317,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.7.0",
+    version="3.8.0",
     lifespan=lifespan,
 )
 
@@ -765,6 +783,34 @@ def detalle_cliente(cliente_id: int, _: str = Depends(requerir_acceso), db: Sess
     }
 
 
+@app.put("/api/clientes/{cliente_id}")
+async def actualizar_datos_cliente(
+    cliente_id: int,
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+
+    data = await request.json()
+    if "telefono" in data:
+        cliente.telefono = str(data.get("telefono") or "").strip()
+    if "ciudad" in data:
+        cliente.ciudad = str(data.get("ciudad") or "").strip()
+    if "ruc_ci" in data:
+        cliente.ruc_ci = str(data.get("ruc_ci") or "").strip()
+    if "razon_social" in data:
+        cliente.razon_social = str(data.get("razon_social") or "").strip()
+    if "email" in data:
+        cliente.email = str(data.get("email") or "").strip()
+
+    registrar_auditoria(db, "CLIENTE", f"Actualizados datos de {cliente.nombre}")
+    db.commit()
+    return {"status": "ok", "mensaje": "Datos del cliente actualizados"}
+
+
 @app.post("/api/ventas/rapida")
 def registrar_venta_rapida(
     payload: VentaRapidaCreate,
@@ -1064,8 +1110,67 @@ def limpiar_base_para_produccion(
 
 
 # =====================================================================
-# GESTIÓN COMERCIAL: PRESUPUESTOS PDF, PROSPECTOS, DEMOS Y UPGRADE
+# GESTIÓN COMERCIAL: PRESUPUESTOS PDF, HISTORIAL, PROSPECTOS Y UPGRADE
 # =====================================================================
+
+@app.get("/api/comercial/presupuestos")
+def listar_presupuestos(_: str = Depends(requerir_acceso), db: Session = Depends(get_db)):
+    rows = db.query(PresupuestoGuardado).order_by(PresupuestoGuardado.id.desc()).limit(20).all()
+    return [
+        {
+            "id": r.id,
+            "numero": r.numero,
+            "cliente": r.cliente,
+            "telefono": r.telefono or "",
+            "plan": r.plan or "",
+            "modelo": r.modelo or "SaaS",
+            "ciclo": r.ciclo or "Mensual",
+            "monto": int(r.monto or 0),
+            "implementacion": int(r.implementacion or 0),
+            "descuento": int(r.descuento or 0),
+            "total": int(r.total or 0),
+            "notas": r.notas or "",
+            "fecha": r.creado_en.strftime("%Y-%m-%d") if r.creado_en else date.today().isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@app.post("/api/comercial/presupuestos")
+async def guardar_presupuesto(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    data = await request.json()
+    cliente = str(data.get("cliente") or "Cliente / Institución").strip()
+    monto = _facturas_parse_int(data.get("monto") or 0)
+    impl = _facturas_parse_int(data.get("implementacion") or 0)
+    desc = _facturas_parse_int(data.get("descuento") or 0)
+    total = max(0, monto + impl - desc)
+
+    correlativo = db.query(PresupuestoGuardado).count() + 1
+    numero = f"PRE-{date.today().year}-{correlativo:04d}"
+
+    p = PresupuestoGuardado(
+        numero=numero,
+        cliente=cliente,
+        telefono=str(data.get("telefono") or "").strip(),
+        plan=str(data.get("plan") or "MEDYSIS").strip(),
+        modelo=str(data.get("modelo") or "SaaS").strip(),
+        ciclo=str(data.get("ciclo") or "Mensual").strip(),
+        monto=monto,
+        implementacion=impl,
+        descuento=desc,
+        total=total,
+        notas=str(data.get("notas") or "").strip()[:255],
+    )
+    db.add(p)
+    registrar_auditoria(db, "PRESUPUESTO", f"{numero} · {cliente} · {_facturas_format_gs(total)}")
+    db.commit()
+    db.refresh(p)
+    return JSONResponse(status_code=201, content={"ok": True, "id": p.id, "numero": p.numero})
+
 
 @app.post("/api/comercial/presupuesto-pdf")
 async def generar_presupuesto_pdf(
