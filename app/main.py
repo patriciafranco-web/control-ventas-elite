@@ -90,6 +90,22 @@ class FacturaComprobante(Base):
     creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
 
 
+class Prospecto(Base):
+    __tablename__ = "prospectos"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nombre = Column(String(150), nullable=False)
+    rubro = Column(String(40), default="clinicas")
+    modelo = Column(String(20), default="saas")
+    plan_interes = Column(String(120), default="")
+    monto_estimado = Column(Integer, default=0)
+    telefono = Column(String(50), default="")
+    etapa = Column(String(30), default="nuevo")
+    proximo_seguimiento = Column(String(20), default="")
+    notas = Column(String(255), default="")
+    creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
+
+
 def asegurar_columnas_db():
     """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
@@ -283,7 +299,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.5.1",
+    version="3.6.0",
     lifespan=lifespan,
 )
 
@@ -1040,6 +1056,122 @@ def limpiar_base_para_produccion(
     db.query(AuditoriaLog).delete()
     db.commit()
     return {"status": "ok", "mensaje": "Base limpiada. Listo para cargar clientes reales."}
+
+
+# =====================================================================
+# GESTIÓN COMERCIAL: PROSPECTOS, DEMOS Y UPGRADE
+# =====================================================================
+
+@app.get("/api/comercial/resumen")
+def resumen_comercial(_: str = Depends(requerir_acceso), db: Session = Depends(get_db)):
+    hoy = date.today()
+    prospectos = db.query(Prospecto).order_by(Prospecto.id.desc()).all()
+    licencias = db.query(Licencia).all()
+
+    pipeline_activo = sum(
+        int(p.monto_estimado or 0)
+        for p in prospectos
+        if p.etapa in ("nuevo", "demo", "negociando")
+    )
+
+    oportunidades_upgrade = []
+    for l in licencias:
+        if l.estado == "suspendida":
+            continue
+        dias_rest = (l.fecha_vencimiento - hoy).days
+        if dias_rest <= 15 or (l.dias_ciclo or 30) <= 30:
+            oportunidades_upgrade.append({
+                "licencia_id": l.id,
+                "cliente_id": l.cliente_id,
+                "cliente": l.cliente.nombre,
+                "telefono": l.cliente.telefono or "",
+                "codigo": l.codigo,
+                "plan": l.plan,
+                "modelo": l.modelo,
+                "dias_restantes": dias_rest,
+                "canon_mensual": int(round(l.canon_mensual or l.monto_referencia or 0)),
+                "motivo": "Por vencer / renovar" if dias_rest <= 15 else "Ciclo mensual (upsell anual/plan)",
+            })
+
+    return {
+        "pipeline_activo": pipeline_activo,
+        "total_prospectos": len(prospectos),
+        "prospectos": [
+            {
+                "id": p.id,
+                "nombre": p.nombre,
+                "rubro": p.rubro,
+                "modelo": p.modelo,
+                "plan_interes": p.plan_interes or "",
+                "monto_estimado": int(p.monto_estimado or 0),
+                "telefono": p.telefono or "",
+                "etapa": p.etapa,
+                "proximo_seguimiento": p.proximo_seguimiento or "",
+                "notas": p.notas or "",
+            }
+            for p in prospectos
+        ],
+        "oportunidades_upgrade": oportunidades_upgrade[:8],
+    }
+
+
+@app.post("/api/comercial/prospectos")
+async def crear_prospecto(
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    data = await request.json()
+    nombre = str(data.get("nombre") or "").strip()
+    if not nombre:
+        return JSONResponse(status_code=400, content={"error": "Ingresá el nombre del prospecto"})
+
+    p = Prospecto(
+        nombre=nombre,
+        rubro=str(data.get("rubro") or "clinicas").strip(),
+        modelo=str(data.get("modelo") or "saas").strip(),
+        plan_interes=str(data.get("plan_interes") or "").strip(),
+        monto_estimado=_facturas_parse_int(data.get("monto_estimado")),
+        telefono=str(data.get("telefono") or "").strip(),
+        etapa=str(data.get("etapa") or "nuevo").strip(),
+        proximo_seguimiento=str(data.get("proximo_seguimiento") or "").strip(),
+        notas=str(data.get("notas") or "").strip()[:255],
+    )
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    return JSONResponse(status_code=201, content={"ok": True, "id": p.id})
+
+
+@app.patch("/api/comercial/prospectos/{pid}")
+async def actualizar_prospecto(
+    pid: int,
+    request: Request,
+    _: str = Depends(requerir_acceso),
+    db: Session = Depends(get_db),
+):
+    p = db.query(Prospecto).filter(Prospecto.id == pid).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Prospecto no encontrado")
+    data = await request.json()
+    if "etapa" in data and data["etapa"]:
+        p.etapa = str(data["etapa"]).strip()
+    if "proximo_seguimiento" in data:
+        p.proximo_seguimiento = str(data["proximo_seguimiento"] or "").strip()
+    if "notas" in data:
+        p.notas = str(data["notas"] or "").strip()[:255]
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/comercial/prospectos/{pid}")
+def eliminar_prospecto(pid: int, _: str = Depends(requerir_acceso), db: Session = Depends(get_db)):
+    p = db.query(Prospecto).filter(Prospecto.id == pid).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Prospecto no encontrado")
+    db.delete(p)
+    db.commit()
+    return {"ok": True}
 
 
 # =====================================================================
