@@ -285,14 +285,22 @@
               <h3 class="text-sm font-bold text-white">Control de Licencias y Cobranzas</h3>
               <p class="text-xs text-slate-400">Canon mensual, saldo pendiente, vencimiento y recordatorio por WhatsApp</p>
             </div>
-            <select id="filtroEstadoLic" onchange="cargarDashboard()" class="bg-[#0b0f19] border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-sky-500">
-              <option value="todos">Todos los estados</option>
-              <option value="por_vencer">Por vencer (≤15d)</option>
-              <option value="en_gracia">En gracia</option>
-              <option value="vencida">Vencidas</option>
-              <option value="suspendida">Suspendidas</option>
-              <option value="activa">Activas</option>
-            </select>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-1 bg-[#0b0f19] p-1 rounded-lg border border-slate-800 text-xs">
+                <button type="button" id="btnUrgencia_todos" onclick="setFiltroUrgencia('todos')" class="px-2.5 py-1 rounded bg-slate-800 text-white font-medium">Todos</button>
+                <button type="button" id="btnUrgencia_urgentes" onclick="setFiltroUrgencia('urgentes')" class="px-2.5 py-1 rounded text-slate-400 hover:text-rose-300">Vencidos/Gracia</button>
+                <button type="button" id="btnUrgencia_7d" onclick="setFiltroUrgencia('7d')" class="px-2.5 py-1 rounded text-slate-400 hover:text-amber-300">≤7d</button>
+                <button type="button" id="btnUrgencia_saldo" onclick="setFiltroUrgencia('saldo')" class="px-2.5 py-1 rounded text-slate-400 hover:text-sky-300">Con saldo</button>
+              </div>
+              <select id="filtroEstadoLic" onchange="cargarDashboard()" class="bg-[#0b0f19] border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-sky-500">
+                <option value="todos">Todos los estados</option>
+                <option value="por_vencer">Por vencer (≤15d)</option>
+                <option value="en_gracia">En gracia</option>
+                <option value="vencida">Vencidas</option>
+                <option value="suspendida">Suspendidas</option>
+                <option value="activa">Activas</option>
+              </select>
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
@@ -616,14 +624,20 @@
               <input type="text" id="fe_telefono" placeholder="0981123456" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
             </div>
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Monto (Gs.) *</label>
-              <input type="number" step="1" id="fe_monto" required placeholder="300000" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
+              <label class="block text-xs text-slate-400 mb-1">Correo (opcional)</label>
+              <input type="email" id="fe_email" placeholder="cliente@correo.com" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Concepto / Plan *</label>
-            <input type="text" id="fe_concepto" required placeholder="Canon mensual licencia MEDYSIS" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Monto (Gs.) *</label>
+              <input type="number" step="1" id="fe_monto" required placeholder="300000" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Concepto / Plan *</label>
+              <input type="text" id="fe_concepto" required placeholder="Canon mensual licencia MEDYSIS" class="w-full bg-[#0b0f19] border border-slate-700 rounded-lg px-3 py-2 text-white" />
+            </div>
           </div>
 
           <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
@@ -650,6 +664,7 @@
     let chartEvolucion, chartRubros, chartSaasLocal, chartProyeccion;
     let licenciasCache = [];
     let ventasCache = [];
+    let filtroUrgenciaActual = 'todos';
     let empresaGlobal = { nombre: 'MEDYSIS', ruc: '4775796-5', logo: '/static/logo.png.jpeg', alias_pago: '' };
     let ultimoTextoFacturaEjemplo = '';
 
@@ -681,6 +696,21 @@
       }
     }
 
+    function setFiltroUrgencia(modo) {
+      filtroUrgenciaActual = modo;
+      const modos = ['todos', 'urgentes', '7d', 'saldo'];
+      modos.forEach(m => {
+        const btn = document.getElementById(`btnUrgencia_${m}`);
+        if (!btn) return;
+        if (m === modo) {
+          btn.className = 'px-2.5 py-1 rounded bg-slate-800 text-white font-medium';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-white';
+        }
+      });
+      renderizarTablaLicencias();
+    }
+
     function abrirModalFacturaEjemplo(ventaId = null) {
       document.getElementById('resultadoFacturaEjemplo').classList.add('hidden');
       if (ventaId) {
@@ -689,6 +719,7 @@
           document.getElementById('fe_cliente').value = v.cliente || '';
           document.getElementById('fe_ruc').value = '80012345-6';
           document.getElementById('fe_telefono').value = '';
+          document.getElementById('fe_email').value = '';
           document.getElementById('fe_monto').value = v.monto || '';
           document.getElementById('fe_concepto').value = v.plan || 'Servicio MEDYSIS';
         }
@@ -712,13 +743,14 @@
         cliente_nombre: document.getElementById('fe_cliente').value,
         ruc_ci: document.getElementById('fe_ruc').value,
         telefono: document.getElementById('fe_telefono').value,
+        email: document.getElementById('fe_email').value,
         monto: document.getElementById('fe_monto').value,
         concepto: document.getElementById('fe_concepto').value,
         registrar_en_iva: document.getElementById('fe_registrar_iva').checked
       };
 
       try {
-        const res = await fetch('/api/facturacion-electronica/emitir-ejemplo', {
+        const res = await fetch('/api/facturacion-electronica/emitir', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -743,6 +775,18 @@
         `;
         box.classList.remove('hidden');
         mostrarToast('Comprobante de ejemplo generado');
+      } catch (err) {
+        mostrarToast(err.message, 'err');
+      }
+    }
+
+    async function marcarRecordatorioEnviado(licId) {
+      try {
+        const res = await fetch(`/api/licencias/${licId}/recordatorio-enviado`, { method: 'POST' });
+        if (res.status === 401) return mostrarLogin();
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'No se pudo registrar');
+        mostrarToast(data.mensaje || 'Recordatorio marcado');
       } catch (err) {
         mostrarToast(err.message, 'err');
       }
@@ -1259,6 +1303,58 @@
       });
     }
 
+    function renderizarTablaLicencias() {
+      let lista = [...licenciasCache];
+      if (filtroUrgenciaActual === 'urgentes') {
+        lista = lista.filter(l => ['en_gracia', 'vencida', 'suspendida'].includes(l.estado) || l.dias_restantes < 0);
+      } else if (filtroUrgenciaActual === '7d') {
+        lista = lista.filter(l => l.dias_restantes >= 0 && l.dias_restantes <= 7);
+      } else if (filtroUrgenciaActual === 'saldo') {
+        lista = lista.filter(l => Number(l.saldo_pendiente || 0) > 0);
+      }
+
+      const tbodyLic = document.getElementById('tablaLicencias');
+      tbodyLic.innerHTML = lista.length ? lista.map(l => {
+        const mostrarWpp = ['por_vencer', 'en_gracia', 'vencida', 'suspendida'].includes(l.estado) || l.saldo_pendiente > 0;
+        const textoCanon = l.canon_mensual > 0
+          ? `${formatoGuaranies(l.canon_mensual)}/mes`
+          : `Anual/Único (${formatoGuaranies(l.monto_referencia)})`;
+        const textoSaldo = l.saldo_pendiente > 0
+          ? `<div class="text-amber-300 text-[11px] font-medium">Saldo pend: ${formatoGuaranies(l.saldo_pendiente)}</div>`
+          : '';
+
+        return `
+          <tr class="hover:bg-slate-800/30">
+            <td class="py-2.5 pr-3">
+              <button onclick="verFichaCliente(${l.cliente_id})" class="font-semibold text-white hover:text-sky-400 text-left">
+                ${l.cliente}
+              </button>
+              <div class="flex items-center gap-1.5 text-xs font-mono text-sky-400">
+                <span>${l.codigo}</span>
+                <button onclick="copiarCodigo('${l.codigo}')" class="text-slate-400 hover:text-white underline">copiar</button>
+              </div>
+            </td>
+            <td class="py-2.5 px-2">
+              <div class="font-semibold text-emerald-400 text-xs">${textoCanon}</div>
+              ${textoSaldo}
+            </td>
+            <td class="py-2.5 px-2 text-xs text-slate-400">
+              <div class="text-slate-200">${l.vencimiento}</div>
+              <div class="text-slate-500">${l.ultimo_heartbeat}</div>
+            </td>
+            <td class="py-2.5 px-2">${badgeEstado(l.estado, l.dias_restantes)}</td>
+            <td class="py-2.5 pl-2 text-right whitespace-nowrap space-x-1">
+              ${l.telefono ? `<a href="tel:${l.telefono}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700">Llamar</a>` : ''}
+              ${mostrarWpp ? `<button onclick="abrirWhatsAppCobro(${l.id})" class="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-xs font-medium border border-emerald-800/60">WPP Cobro</button>` : ''}
+              ${mostrarWpp ? `<button onclick="marcarRecordatorioEnviado(${l.id})" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700">Marcar env.</button>` : ''}
+              <button onclick="abrirModalRenovar(${l.id})" class="px-2 py-1 rounded bg-sky-950 hover:bg-sky-900 text-sky-300 text-xs font-medium border border-sky-800/60">Renovar</button>
+              <button onclick="alternarSuspension(${l.id}, '${l.estado}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700">${l.estado === 'suspendida' ? 'Activar' : 'Suspender'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="5" class="py-4 text-center text-xs text-slate-500">No hay licencias para este filtro.</td></tr>';
+    }
+
     async function cargarDashboard() {
       const rubro = document.getElementById('filtroRubro').value;
       const modelo = document.getElementById('filtroModelo').value;
@@ -1314,45 +1410,7 @@
           `).join('')
         : '<p class="text-xs text-slate-500">Sin clientes registrados aún.</p>';
 
-      const tbodyLic = document.getElementById('tablaLicencias');
-      tbodyLic.innerHTML = licenciasCache.map(l => {
-        const mostrarWpp = ['por_vencer', 'en_gracia', 'vencida', 'suspendida'].includes(l.estado) || l.saldo_pendiente > 0;
-        const textoCanon = l.canon_mensual > 0
-          ? `${formatoGuaranies(l.canon_mensual)}/mes`
-          : `Anual/Único (${formatoGuaranies(l.monto_referencia)})`;
-        const textoSaldo = l.saldo_pendiente > 0
-          ? `<div class="text-amber-300 text-[11px] font-medium">Saldo pend: ${formatoGuaranies(l.saldo_pendiente)}</div>`
-          : '';
-
-        return `
-          <tr class="hover:bg-slate-800/30">
-            <td class="py-2.5 pr-3">
-              <button onclick="verFichaCliente(${l.cliente_id})" class="font-semibold text-white hover:text-sky-400 text-left">
-                ${l.cliente}
-              </button>
-              <div class="flex items-center gap-1.5 text-xs font-mono text-sky-400">
-                <span>${l.codigo}</span>
-                <button onclick="copiarCodigo('${l.codigo}')" class="text-slate-400 hover:text-white underline">copiar</button>
-              </div>
-            </td>
-            <td class="py-2.5 px-2">
-              <div class="font-semibold text-emerald-400 text-xs">${textoCanon}</div>
-              ${textoSaldo}
-            </td>
-            <td class="py-2.5 px-2 text-xs text-slate-400">
-              <div class="text-slate-200">${l.vencimiento}</div>
-              <div class="text-slate-500">${l.ultimo_heartbeat}</div>
-            </td>
-            <td class="py-2.5 px-2">${badgeEstado(l.estado, l.dias_restantes)}</td>
-            <td class="py-2.5 pl-2 text-right whitespace-nowrap space-x-1">
-              ${l.telefono ? `<a href="tel:${l.telefono}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700">Llamar</a>` : ''}
-              ${mostrarWpp ? `<button onclick="abrirWhatsAppCobro(${l.id})" class="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-xs font-medium border border-emerald-800/60">WPP Cobro</button>` : ''}
-              <button onclick="abrirModalRenovar(${l.id})" class="px-2 py-1 rounded bg-sky-950 hover:bg-sky-900 text-sky-300 text-xs font-medium border border-sky-800/60">Renovar</button>
-              <button onclick="alternarSuspension(${l.id}, '${l.estado}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700">${l.estado === 'suspendida' ? 'Activar' : 'Suspender'}</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+      renderizarTablaLicencias();
 
       const tbodyVentas = document.getElementById('tablaVentas');
       tbodyVentas.innerHTML = ventasCache.map(v => `
