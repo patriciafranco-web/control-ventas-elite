@@ -30,7 +30,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import Column, DateTime, Integer, String, inspect, text
+from sqlalchemy import Column, DateTime, Float, Integer, String, inspect, text
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -124,6 +124,59 @@ class PresupuestoGuardado(Base):
     creado_en = Column(DateTime(timezone=True), default=_ahora_utc)
 
 
+class BolsoUser(Base):
+    __tablename__ = "bolso_users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(120), nullable=False)
+    email = Column(String(150), unique=True, index=True, nullable=False)
+    senha_hash = Column(String(255), nullable=False)
+    plano = Column(String(100), default="Essencial (R$ 19,90/mês)")
+    tipo_conta = Column(String(20), default="teste")
+    status_conta = Column(String(20), default="ativo")
+    vencimento_em = Column(String(20), default="")
+    is_admin = Column(Integer, default=0)
+    reserva_atual = Column(Float, default=0.0)
+    reserva_meta = Column(Float, default=6000.0)
+    criado_em = Column(String(30), default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+
+class BolsoVenta(Base):
+    __tablename__ = "bolso_vendas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    valor = Column(Float, nullable=False)
+    plano = Column(String(100), nullable=False)
+    metodo = Column(String(50), default="Pix")
+    observacao = Column(String(255), default="")
+    pago_em = Column(String(30), default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+
+class BolsoTransacao(Base):
+    __tablename__ = "bolso_transacoes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    tipo = Column(String(20), nullable=False)
+    categoria = Column(String(80), nullable=False)
+    descricao = Column(String(180), nullable=False)
+    valor = Column(Float, nullable=False)
+    impulso = Column(Integer, default=0)
+    data = Column(String(20), nullable=False)
+
+
+class BolsoMeta(Base):
+    __tablename__ = "bolso_metas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    titulo = Column(String(120), nullable=False)
+    valor_atual = Column(Float, default=0.0)
+    valor_alvo = Column(Float, nullable=False)
+    prazo = Column(String(30), default="")
+
+
 def asegurar_columnas_db():
     """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
@@ -172,6 +225,9 @@ ADMIN_PIN = os.getenv("ADMIN_PIN", "2026")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "medysis-secret-key-change-in-prod")
 COOKIE_NAME = "medysis_session"
 FACTURAS_COOKIE_NAME = "medysis_facturas_session"
+BOLSO_COOKIE_NAME = "medysis_bolso_session"
+BOLSO_ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@bolsoemdia.com.br").strip().lower()
+BOLSO_ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Admin2026!")
 
 CARGAR_DEMO = os.getenv("CARGAR_DEMO", "true").lower() == "true"
 EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
@@ -247,6 +303,30 @@ def _sesion_facturas_valida(request: Request) -> Optional[dict]:
         return None
 
 
+def _crear_token_bolso(user_id: int) -> str:
+    payload = {"buid": user_id, "exp": int(time.time()) + 60 * 60 * 24 * 7}
+    raw = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
+    firma = hmac.new(SESSION_SECRET.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{raw}.{firma}"
+
+
+def _bolso_uid_sesion(request: Request) -> Optional[int]:
+    token = request.cookies.get(BOLSO_COOKIE_NAME)
+    if not token or "." not in token:
+        return None
+    raw, firma = token.split(".", 1)
+    esperada = hmac.new(SESSION_SECRET.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(firma, esperada):
+        return None
+    try:
+        data = json.loads(base64.urlsafe_b64decode(raw.encode("utf-8")).decode("utf-8"))
+        if int(data.get("exp", 0)) < int(time.time()):
+            return None
+        return int(data.get("buid"))
+    except Exception:
+        return None
+
+
 def requerir_acceso(
     request: Request,
     x_admin_pin: Optional[str] = Header(default=None),
@@ -296,6 +376,64 @@ def _inicializar_facturas_db(db: Session):
         db.commit()
 
 
+def _inicializar_bolso_db(db: Session):
+    admin_row = db.query(BolsoUser).filter(BolsoUser.email == BOLSO_ADMIN_EMAIL).first()
+    if not admin_row:
+        vence_admin = (datetime.now() + timedelta(days=365)).strftime("%Y-%m-%d")
+        db.add(
+            BolsoUser(
+                nome="Administrador",
+                email=BOLSO_ADMIN_EMAIL,
+                senha_hash=generate_password_hash(BOLSO_ADMIN_PASSWORD),
+                plano="Admin / Master",
+                tipo_conta="real",
+                status_conta="ativo",
+                vencimento_em=vence_admin,
+                is_admin=1,
+            )
+        )
+    else:
+        admin_row.is_admin = 1
+
+    demo = db.query(BolsoUser).filter(BolsoUser.email == "demo@financas.com.br").first()
+    if not demo:
+        vence_demo = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+        demo = BolsoUser(
+            nome="Gabriela Silva (Demo)",
+            email="demo@financas.com.br",
+            senha_hash=generate_password_hash("123456"),
+            plano="Essencial (R$ 19,90/mês)",
+            tipo_conta="teste",
+            status_conta="ativo",
+            vencimento_em=vence_demo,
+            reserva_atual=3450.0,
+            reserva_meta=9000.0,
+        )
+        db.add(demo)
+        db.flush()
+
+        hoje = datetime.now().strftime("%Y-%m-%d")
+        for tipo, cat, desc, val, imp in [
+            ("receita", "Salário", "Salário Mensal", 4200.0, 0),
+            ("receita", "Renda Extra", "Freela / Comissão", 650.0, 0),
+            ("despesa", "Moradia", "Aluguel + Condomínio", 1350.0, 0),
+            ("despesa", "Alimentação", "Supermercado do mês", 680.0, 0),
+            ("despesa", "Transporte", "Combustível / Uber", 320.0, 0),
+            ("despesa", "Compras por Impulso", "Delivery + Compras online", 290.0, 1),
+            ("despesa", "Assinaturas & Lazer", "Academia + Streaming", 185.0, 0),
+        ]:
+            db.add(BolsoTransacao(user_id=demo.id, tipo=tipo, categoria=cat, descricao=desc, valor=val, impulso=imp, data=hoje))
+
+        for tit, act, tgt, prz in [
+            ("Quitar Cartão de Crédito", 1200.0, 1800.0, "2027-02"),
+            ("Viagem de Férias", 1500.0, 4000.0, "2027-07"),
+            ("Notebook / Trabalho", 900.0, 3500.0, "2027-05"),
+        ]:
+            db.add(BolsoMeta(user_id=demo.id, titulo=tit, valor_atual=act, valor_alvo=tgt, prazo=prz))
+
+    db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
@@ -307,6 +445,7 @@ async def lifespan(app: FastAPI):
                 poblar_datos_demo(db)
             recalcular_estados_licencias(db)
             _inicializar_facturas_db(db)
+            _inicializar_bolso_db(db)
         finally:
             db.close()
     except Exception as e:
@@ -317,7 +456,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.8.0",
+    version="3.9.0",
     lifespan=lifespan,
 )
 
@@ -2267,3 +2406,390 @@ def exportar_pdf_facturas(
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename={nombre_pdf}"},
     )
+
+
+# =====================================================================
+# MÓDULO BOLSOEMDIA (/bolsoemdia)
+# =====================================================================
+
+def _bolso_usuario_actual(request: Request, db: Session) -> Optional[BolsoUser]:
+    uid = _bolso_uid_sesion(request)
+    if uid:
+        return db.query(BolsoUser).filter(BolsoUser.id == uid).first()
+    return None
+
+
+def _bolso_redirect_login(flash_msg: str = "", cat: str = "erro"):
+    resp = RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if flash_msg:
+        resp.set_cookie("bolso_flash", urllib.parse.quote(f"{cat}:{flash_msg}"), max_age=30, path="/bolsoemdia")
+    return resp
+
+
+def _bolso_leer_flash(request: Request):
+    raw = request.cookies.get("bolso_flash")
+    if not raw or ":" not in raw:
+        return []
+    dec = urllib.parse.unquote(raw)
+    cat, msg = dec.split(":", 1)
+    return [(cat, msg)]
+
+
+def _bolso_set_sesion(resp: Response, user_id: int, flash_msg: str = "", cat: str = "ok"):
+    resp.set_cookie(
+        key=BOLSO_COOKIE_NAME,
+        value=_crear_token_bolso(user_id),
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
+    resp.delete_cookie("bolso_flash", path="/bolsoemdia")
+    if flash_msg:
+        resp.set_cookie("bolso_flash", urllib.parse.quote(f"{cat}:{flash_msg}"), max_age=30, path="/bolsoemdia")
+    return resp
+
+
+@app.get("/bolsoemdia/login", response_class=HTMLResponse)
+def bolso_login_get(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="bolsoemdia/index.html",
+        context={
+            "modo": "auth",
+            "admin_email_hint": BOLSO_ADMIN_EMAIL,
+            "mensajes": _bolso_leer_flash(request),
+        },
+    )
+
+
+@app.post("/bolsoemdia/login")
+async def bolso_login_post(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    acao = str(form.get("acao") or "login")
+    email = str(form.get("email") or "").strip().lower()
+    senha = str(form.get("senha") or "")
+
+    if acao == "registrar":
+        nome = str(form.get("nome") or "").strip() or "Usuário"
+        if not email or not senha:
+            return _bolso_redirect_login("Preencha e-mail e senha.", "erro")
+        if db.query(BolsoUser).filter(BolsoUser.email == email).first():
+            return _bolso_redirect_login("Este e-mail já está cadastrado.", "erro")
+        vence = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
+        nuevo = BolsoUser(
+            nome=nome,
+            email=email,
+            senha_hash=generate_password_hash(senha),
+            plano="Essencial (R$ 19,90/mês)",
+            tipo_conta="teste",
+            status_conta="ativo",
+            vencimento_em=vence,
+        )
+        db.add(nuevo)
+        db.commit()
+        db.refresh(nuevo)
+        resp = RedirectResponse(url="/bolsoemdia", status_code=302)
+        return _bolso_set_sesion(resp, nuevo.id)
+
+    user = db.query(BolsoUser).filter(BolsoUser.email == email).first()
+    if user and check_password_hash(user.senha_hash, senha):
+        destino = "/bolsoemdia/admin" if user.is_admin else "/bolsoemdia"
+        resp = RedirectResponse(url=destino, status_code=302)
+        return _bolso_set_sesion(resp, user.id)
+
+    return _bolso_redirect_login("E-mail ou senha inválidos.", "erro")
+
+
+@app.get("/bolsoemdia/demo")
+def bolso_demo(db: Session = Depends(get_db)):
+    demo = db.query(BolsoUser).filter(BolsoUser.email == "demo@financas.com.br").first()
+    resp = RedirectResponse(url="/bolsoemdia", status_code=302)
+    if demo:
+        _bolso_set_sesion(resp, demo.id)
+    return resp
+
+
+@app.get("/bolsoemdia/logout")
+def bolso_logout():
+    resp = RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    resp.delete_cookie(BOLSO_COOKIE_NAME, path="/")
+    return resp
+
+
+@app.get("/bolsoemdia", response_class=HTMLResponse)
+def bolso_dashboard(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+
+    transacoes = (
+        db.query(BolsoTransacao)
+        .filter(BolsoTransacao.user_id == user.id)
+        .order_by(BolsoTransacao.data.desc(), BolsoTransacao.id.desc())
+        .all()
+    )
+    metas = db.query(BolsoMeta).filter(BolsoMeta.user_id == user.id).order_by(BolsoMeta.id.desc()).all()
+
+    total_receitas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "receita")
+    total_despesas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa")
+    total_impulso = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa" and t.impulso == 1)
+    saldo_livre = total_receitas - total_despesas
+
+    perc_reserva = 0.0
+    if (user.reserva_meta or 0) > 0:
+        perc_reserva = min(100.0, round(((user.reserva_atual or 0) / user.reserva_meta) * 100, 1))
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="bolsoemdia/index.html",
+        context={
+            "modo": "app",
+            "user": user,
+            "transacoes": transacoes,
+            "metas": metas,
+            "total_receitas": total_receitas,
+            "total_despesas": total_despesas,
+            "total_impulso": total_impulso,
+            "saldo_livre": saldo_livre,
+            "perc_reserva": perc_reserva,
+            "hoje": datetime.now().strftime("%Y-%m-%d"),
+            "mensajes": _bolso_leer_flash(request),
+        },
+    )
+    resp.delete_cookie("bolso_flash", path="/bolsoemdia")
+    return resp
+
+
+@app.get("/bolsoemdia/admin", response_class=HTMLResponse)
+def bolso_admin(request: Request, db: Session = Depends(get_db)):
+    admin_user = _bolso_usuario_actual(request, db)
+    if not admin_user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not admin_user.is_admin:
+        return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia", status_code=302), admin_user.id, "Acesso restrito ao painel administrativo.", "erro")
+
+    usuarios_rows = db.query(BolsoUser).filter(BolsoUser.is_admin == 0).order_by(BolsoUser.id.desc()).all()
+    todas_ventas = db.query(BolsoVenta).order_by(BolsoVenta.id.desc()).all()
+    usuarios_map = {u.id: u for u in db.query(BolsoUser).all()}
+
+    usuarios = []
+    for u in usuarios_rows:
+        v_u = [v for v in todas_ventas if v.user_id == u.id]
+        usuarios.append({
+            "id": u.id,
+            "nome": u.nome,
+            "email": u.email,
+            "plano": u.plano,
+            "tipo_conta": u.tipo_conta,
+            "status_conta": u.status_conta,
+            "vencimento_em": u.vencimento_em,
+            "total_pago": sum(float(x.valor or 0) for x in v_u),
+            "qtd_vendas": len(v_u),
+        })
+
+    ventas_list = [
+        {
+            "pago_em": v.pago_em,
+            "usuario_nome": usuarios_map[v.user_id].nome if v.user_id in usuarios_map else "-",
+            "usuario_email": usuarios_map[v.user_id].email if v.user_id in usuarios_map else "-",
+            "plano": v.plano,
+            "metodo": v.metodo,
+            "valor": float(v.valor or 0),
+        }
+        for v in todas_ventas[:50]
+    ]
+
+    resp = templates.TemplateResponse(
+        request=request,
+        name="bolsoemdia/index.html",
+        context={
+            "modo": "admin",
+            "user": admin_user,
+            "usuarios": usuarios,
+            "vendas": ventas_list,
+            "total_faturado": sum(float(v.valor or 0) for v in todas_ventas),
+            "total_clientes": len(usuarios),
+            "total_reais": sum(1 for u in usuarios if u["tipo_conta"] == "real" and u["status_conta"] == "ativo"),
+            "total_testes": sum(1 for u in usuarios if u["tipo_conta"] == "teste"),
+            "mensajes": _bolso_leer_flash(request),
+        },
+    )
+    resp.delete_cookie("bolso_flash", path="/bolsoemdia")
+    return resp
+
+
+@app.post("/bolsoemdia/admin/criar-usuario")
+async def bolso_admin_criar_usuario(request: Request, db: Session = Depends(get_db)):
+    admin_user = _bolso_usuario_actual(request, db)
+    if not admin_user or not admin_user.is_admin:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+
+    form = await request.form()
+    nome = str(form.get("nome") or "").strip() or "Cliente Brasil"
+    email = str(form.get("email") or "").strip().lower()
+    senha = str(form.get("senha") or "").strip() or "123456"
+    tipo_conta = str(form.get("tipo_conta") or "teste")
+    plano = str(form.get("plano") or "Essencial (R$ 19,90/mês)")
+    dias_acesso = int(form.get("dias_acesso") or 7)
+    valor_venda = float(form.get("valor_venda") or 0)
+    metodo = str(form.get("metodo") or "Pix")
+
+    if not email:
+        return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia/admin", status_code=302), admin_user.id, "Informe o e-mail do usuário.", "erro")
+    if db.query(BolsoUser).filter(BolsoUser.email == email).first():
+        return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia/admin", status_code=302), admin_user.id, "Já existe um usuário com esse e-mail.", "erro")
+
+    vence_em = (datetime.now() + timedelta(days=max(1, dias_acesso))).strftime("%Y-%m-%d")
+    nuevo = BolsoUser(
+        nome=nome,
+        email=email,
+        senha_hash=generate_password_hash(senha),
+        plano=plano,
+        tipo_conta=tipo_conta,
+        status_conta="ativo",
+        vencimento_em=vence_em,
+    )
+    db.add(nuevo)
+    db.flush()
+    if tipo_conta == "real" and valor_venda > 0:
+        db.add(BolsoVenta(user_id=nuevo.id, valor=valor_venda, plano=plano, metodo=metodo, observacao="Venda inicial na criação da conta"))
+    db.commit()
+    return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia/admin", status_code=302), admin_user.id, f"Usuário '{nome}' ({tipo_conta.upper()}) criado com sucesso.", "ok")
+
+
+@app.post("/bolsoemdia/admin/marcar-venda/{uid}")
+async def bolso_admin_marcar_venda(uid: int, request: Request, db: Session = Depends(get_db)):
+    admin_user = _bolso_usuario_actual(request, db)
+    if not admin_user or not admin_user.is_admin:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+
+    form = await request.form()
+    valor = float(form.get("valor") or 19.90)
+    dias_renovar = int(form.get("dias_renovar") or 30)
+    metodo = str(form.get("metodo") or "Pix")
+    plano = str(form.get("plano") or "Essencial (R$ 19,90/mês)")
+    obs = str(form.get("observacao") or "Mensalidade paga").strip()
+
+    user = db.query(BolsoUser).filter(BolsoUser.id == uid).first()
+    if user:
+        base_dt = datetime.now()
+        if user.vencimento_em:
+            try:
+                dt_actual = datetime.strptime(user.vencimento_em, "%Y-%m-%d")
+                if dt_actual > base_dt:
+                    base_dt = dt_actual
+            except ValueError:
+                pass
+        novo_venc = (base_dt + timedelta(days=max(1, dias_renovar))).strftime("%Y-%m-%d")
+        db.add(BolsoVenta(user_id=uid, valor=valor, plano=plano, metodo=metodo, observacao=obs))
+        user.tipo_conta = "real"
+        user.status_conta = "ativo"
+        user.plano = plano
+        user.vencimento_em = novo_venc
+        db.commit()
+        return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia/admin", status_code=302), admin_user.id, f"Venda de R$ {valor:.2f} registrada para {user.nome} (vence {novo_venc}).", "ok")
+    return RedirectResponse(url="/bolsoemdia/admin", status_code=302)
+
+
+@app.post("/bolsoemdia/admin/estado-usuario/{uid}")
+async def bolso_admin_estado_usuario(uid: int, request: Request, db: Session = Depends(get_db)):
+    admin_user = _bolso_usuario_actual(request, db)
+    if not admin_user or not admin_user.is_admin:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+
+    form = await request.form()
+    user = db.query(BolsoUser).filter(BolsoUser.id == uid, BolsoUser.is_admin == 0).first()
+    if user:
+        user.tipo_conta = str(form.get("tipo_conta") or "teste")
+        user.status_conta = str(form.get("status_conta") or "ativo")
+        user.vencimento_em = str(form.get("vencimento_em") or (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"))
+        db.commit()
+    return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia/admin", status_code=302), admin_user.id, "Configuração do usuário atualizada.", "ok")
+
+
+@app.post("/bolsoemdia/admin/entrar-como/{uid}")
+def bolso_admin_entrar_como(uid: int, request: Request, db: Session = Depends(get_db)):
+    admin_user = _bolso_usuario_actual(request, db)
+    if not admin_user or not admin_user.is_admin:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    return _bolso_set_sesion(RedirectResponse(url="/bolsoemdia", status_code=302), uid)
+
+
+@app.post("/bolsoemdia/transacao/nova")
+async def bolso_nova_transacao(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    form = await request.form()
+    descricao = str(form.get("descricao") or "").strip()
+    valor = float(form.get("valor") or 0)
+    if descricao and valor > 0:
+        db.add(
+            BolsoTransacao(
+                user_id=user.id,
+                tipo=str(form.get("tipo") or "despesa"),
+                categoria=str(form.get("categoria") or "Outros"),
+                descricao=descricao,
+                valor=valor,
+                impulso=1 if form.get("impulso") == "on" else 0,
+                data=str(form.get("data") or datetime.now().strftime("%Y-%m-%d")),
+            )
+        )
+        db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
+
+
+@app.post("/bolsoemdia/transacao/excluir/{tx_id}")
+def bolso_excluir_transacao(tx_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    db.query(BolsoTransacao).filter(BolsoTransacao.id == tx_id, BolsoTransacao.user_id == user.id).delete()
+    db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
+
+
+@app.post("/bolsoemdia/reserva/atualizar")
+async def bolso_atualizar_reserva(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    form = await request.form()
+    aporte = float(form.get("aporte") or 0)
+    nova_meta = form.get("reserva_meta")
+    user.reserva_atual = max(0.0, float(user.reserva_atual or 0) + aporte)
+    if nova_meta:
+        user.reserva_meta = float(nova_meta)
+    db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
+
+
+@app.post("/bolsoemdia/meta/nova")
+async def bolso_nova_meta(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    form = await request.form()
+    titulo = str(form.get("titulo") or "").strip()
+    valor_alvo = float(form.get("valor_alvo") or 0)
+    valor_atual = float(form.get("valor_atual") or 0)
+    prazo = str(form.get("prazo") or "")
+    if titulo and valor_alvo > 0:
+        db.add(BolsoMeta(user_id=user.id, titulo=titulo, valor_atual=valor_atual, valor_alvo=valor_alvo, prazo=prazo))
+        db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
+
+
+@app.post("/bolsoemdia/meta/aportar/{meta_id}")
+async def bolso_aportar_meta(meta_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    form = await request.form()
+    aporte = float(form.get("aporte") or 0)
+    meta = db.query(BolsoMeta).filter(BolsoMeta.id == meta_id, BolsoMeta.user_id == user.id).first()
+    if meta and aporte != 0:
+        meta.valor_atual = max(0.0, float(meta.valor_atual or 0) + aporte)
+        db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
