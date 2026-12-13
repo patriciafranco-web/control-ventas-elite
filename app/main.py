@@ -226,8 +226,8 @@ SESSION_SECRET = os.getenv("SESSION_SECRET", "medysis-secret-key-change-in-prod"
 COOKIE_NAME = "medysis_session"
 FACTURAS_COOKIE_NAME = "medysis_facturas_session"
 BOLSO_COOKIE_NAME = "medysis_bolso_session"
-BOLSO_ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@bolsoemdia.com.br").strip().lower()
-BOLSO_ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Admin2026!")
+BOLSO_ADMIN_EMAIL = os.environ.get("BOLSO_ADMIN_EMAIL", os.environ.get("ADMIN_EMAIL", "admin@bolsoemdia.com.br")).strip().lower()
+BOLSO_ADMIN_PASSWORD = os.environ.get("BOLSO_ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Admin2026!"))
 
 CARGAR_DEMO = os.getenv("CARGAR_DEMO", "true").lower() == "true"
 EMPRESA_NOMBRE = os.getenv("EMPRESA_NOMBRE", "MEDYSIS")
@@ -393,6 +393,7 @@ def _inicializar_bolso_db(db: Session):
             )
         )
     else:
+        admin_row.senha_hash = generate_password_hash(BOLSO_ADMIN_PASSWORD)
         admin_row.is_admin = 1
 
     demo = db.query(BolsoUser).filter(BolsoUser.email == "demo@financas.com.br").first()
@@ -456,7 +457,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MEDYSIS · Control de Ventas & Licencias",
-    version="3.9.0",
+    version="3.9.2",
     lifespan=lifespan,
 )
 
@@ -2457,7 +2458,6 @@ def bolso_login_get(request: Request):
         name="bolsoemdia/index.html",
         context={
             "modo": "auth",
-            "admin_email_hint": BOLSO_ADMIN_EMAIL,
             "mensajes": _bolso_leer_flash(request),
         },
     )
@@ -2471,26 +2471,7 @@ async def bolso_login_post(request: Request, db: Session = Depends(get_db)):
     senha = str(form.get("senha") or "")
 
     if acao == "registrar":
-        nome = str(form.get("nome") or "").strip() or "Usuário"
-        if not email or not senha:
-            return _bolso_redirect_login("Preencha e-mail e senha.", "erro")
-        if db.query(BolsoUser).filter(BolsoUser.email == email).first():
-            return _bolso_redirect_login("Este e-mail já está cadastrado.", "erro")
-        vence = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
-        nuevo = BolsoUser(
-            nome=nome,
-            email=email,
-            senha_hash=generate_password_hash(senha),
-            plano="Essencial (R$ 19,90/mês)",
-            tipo_conta="teste",
-            status_conta="ativo",
-            vencimento_em=vence,
-        )
-        db.add(nuevo)
-        db.commit()
-        db.refresh(nuevo)
-        resp = RedirectResponse(url="/bolsoemdia", status_code=302)
-        return _bolso_set_sesion(resp, nuevo.id)
+        return _bolso_redirect_login("Cadastro disponível apenas pelo administrador.", "erro")
 
     user = db.query(BolsoUser).filter(BolsoUser.email == email).first()
     if user and check_password_hash(user.senha_hash, senha):
