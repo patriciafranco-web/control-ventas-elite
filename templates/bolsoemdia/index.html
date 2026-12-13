@@ -3,108 +3,130 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BolsoEmDia • Controle Financeiro na Nuvem</title>
+  <title>BolsoEmDia • Gestão Financeira</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0f17;
-      --card: #131a26;
-      --card-2: #192233;
-      --border: #263248;
-      --text: #f1f5f9;
+      --bg: #090d16;
+      --surface: #0f1623;
+      --surface-2: #151f30;
+      --border: #233046;
+      --text: #f8fafc;
       --muted: #94a3b8;
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.14);
-      --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.14);
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --rose: #f43f5e;
+      --rose-bg: rgba(244, 63, 94, 0.12);
       --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.15);
-      --blue: #3b82f6;
-      --blue-soft: rgba(59, 130, 246, 0.15);
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --sky: #38bdf8;
+      --sky-bg: rgba(56, 189, 248, 0.12);
+      --gold: #eab308;
+      --gold-bg: rgba(234, 179, 8, 0.12);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; }
-    .container { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.45; }
+    .container { max-width: 1220px; margin: 0 auto; padding: 24px 18px 64px; }
 
     .topbar {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 14px 18px; background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px; margin-bottom: 20px; flex-wrap: wrap;
+      display: flex; justify-content: space-between; align-items: center; gap: 14px;
+      padding: 16px 20px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; margin-bottom: 22px; flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
-    .brand span.badge {
-      background: var(--green-soft); color: var(--green); font-size: 0.72rem;
-      padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(16,185,129,0.3);
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.08rem; letter-spacing: -0.01em; }
+    .tag {
+      font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 6px; border: 1px solid transparent;
     }
-    .user-bar { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; color: var(--muted); flex-wrap: wrap; }
-    .btn {
-      border: none; border-radius: 10px; padding: 10px 15px; font-weight: 600;
-      cursor: pointer; font-size: 0.9rem; transition: 0.15s; text-decoration: none;
-      display: inline-flex; align-items: center; gap: 6px;
-    }
-    .btn-primary { background: var(--green); color: #052e16; }
-    .btn-primary:hover { filter: brightness(1.08); }
-    .btn-blue { background: var(--blue); color: #fff; }
-    .btn-amber { background: var(--amber); color: #1c1917; }
-    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .tag-emerald { background: var(--emerald-bg); color: var(--emerald); border-color: rgba(16, 185, 129, 0.28); }
+    .tag-gold { background: var(--gold-bg); color: var(--gold); border-color: rgba(234, 179, 8, 0.32); }
+    .tag-sky { background: var(--sky-bg); color: var(--sky); border-color: rgba(56, 189, 248, 0.28); }
+    .tag-amber { background: var(--amber-bg); color: var(--amber); border-color: rgba(245, 158, 11, 0.28); }
+    .tag-rose { background: var(--rose-bg); color: var(--rose); border-color: rgba(244, 63, 94, 0.28); }
 
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-    .kpi-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
-    .kpi-val { font-size: 1.5rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
+    .btn {
+      border: 1px solid transparent; border-radius: 8px; padding: 9px 14px; font-weight: 600;
+      cursor: pointer; font-size: 0.85rem; transition: 0.15s ease; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--emerald); color: #042217; }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-sky { background: var(--sky); color: #061826; }
+    .btn-sky:hover { filter: brightness(1.06); }
+    .btn-gold { background: var(--gold); color: #1c1504; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn-ghost:hover { border-color: #384c6d; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 7px; }
+
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .kpi-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 8px; }
+    .kpi-val { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
     .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
-    .c-green { color: var(--green); }
-    .c-red { color: var(--red); }
+    .c-emerald { color: var(--emerald); }
+    .c-rose { color: var(--rose); }
     .c-amber { color: var(--amber); }
-    .c-blue { color: var(--blue); }
+    .c-sky { color: var(--sky); }
+    .c-gold { color: var(--gold); }
 
     .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
-    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
 
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px;
     }
-    .card h2 { font-size: 1.02rem; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(35, 48, 70, 0.7);
+    }
+    .card-title { font-size: 0.96rem; font-weight: 600; color: var(--text); }
 
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
     .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 0.78rem; color: var(--muted); }
+    .field label { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
     input, select {
       background: var(--bg); border: 1px solid var(--border); color: var(--text);
-      padding: 9px 11px; border-radius: 10px; font-size: 0.88rem; outline: none; width: 100%;
+      padding: 9px 11px; border-radius: 8px; font-size: 0.86rem; outline: none; width: 100%;
     }
-    input:focus, select:focus { border-color: var(--green); }
-    .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--amber); margin-top: 4px; }
+    input:focus, select:focus { border-color: var(--sky); }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--amber); cursor: pointer; }
+    .check-row input { width: auto; }
 
-    .progress-wrap { background: var(--bg); border-radius: 999px; height: 12px; overflow: hidden; border: 1px solid var(--border); margin: 10px 0; }
-    .progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #34d399); transition: width 0.3s; }
-    .progress-blue { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+    .progress-wrap { background: var(--bg); border-radius: 999px; height: 9px; overflow: hidden; border: 1px solid var(--border); margin: 10px 0; }
+    .progress-bar { width: 0%; height: 100%; background: var(--emerald); transition: width 0.25s ease; }
+    .progress-sky { background: var(--sky); }
+    .progress-amber { background: var(--amber); }
+    .progress-rose { background: var(--rose); }
 
     .tx-list { display: flex; flex-direction: column; gap: 8px; max-height: 410px; overflow-y: auto; }
     .tx-item {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--card-2); border: 1px solid var(--border); padding: 10px 12px; border-radius: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--surface-2); border: 1px solid var(--border); padding: 11px 14px; border-radius: 9px;
     }
-    .tx-title { font-weight: 600; font-size: 0.92rem; }
-    .tx-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
-    .pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; }
-    .pill-impulso { background: var(--amber-soft); color: var(--amber); }
-    .pill-cat { background: var(--blue-soft); color: var(--blue); }
-    .pill-real { background: var(--green-soft); color: var(--green); }
-    .pill-teste { background: var(--amber-soft); color: var(--amber); }
-    .pill-suspenso { background: var(--red-soft); color: var(--red); }
+    .tx-title { font-weight: 600; font-size: 0.9rem; }
+    .tx-meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
-    .meta-box { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-    .inline-form { display: flex; gap: 8px; margin-top: 8px; }
-    .inline-form input { width: 120px; padding: 7px 10px; font-size: 0.85rem; }
+    .meta-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 13px; margin-bottom: 10px; }
+    .inline-form { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+    .inline-form input { width: 135px; padding: 6px 10px; font-size: 0.82rem; }
 
-    .auth-wrap { max-width: 440px; margin: 40px auto; }
-    .alert-err { background: var(--red-soft); border: 1px solid var(--red); color: #fecaca; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem; }
-    .alert-ok { background: var(--green-soft); border: 1px solid var(--green); color: #d1fae5; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem; }
+    .auth-wrap { max-width: 420px; margin: 56px auto; }
+    .alert-err { background: var(--rose-bg); border: 1px solid rgba(244, 63, 94, 0.45); color: #fecdd3; padding: 11px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.84rem; }
+    .alert-ok { background: var(--emerald-bg); border: 1px solid rgba(16, 185, 129, 0.45); color: #a7f3d0; padding: 11px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.84rem; }
+
+    .pro-lock {
+      background: var(--bg); border: 1px dashed var(--border); border-radius: 10px;
+      padding: 14px; font-size: 0.82rem; color: var(--muted);
+    }
+    .pro-lock strong { color: var(--gold); display: block; margin-bottom: 4px; font-size: 0.85rem; }
+
+    .metric-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(35, 48, 70, 0.55); font-size: 0.84rem; }
+    .metric-row:last-child { border-bottom: none; }
 
     table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
+    th, td { padding: 11px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { color: var(--muted); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     .table-wrap { overflow-x: auto; }
     .action-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   </style>
@@ -115,22 +137,22 @@
 <div class="container auth-wrap">
   <div class="card">
     <div class="brand" style="margin-bottom: 8px;">
-      <span>💰 BolsoEmDia</span>
-      <span class="badge">SaaS na Nuvem</span>
+      <span>BolsoEmDia</span>
+      <span class="tag tag-emerald">Gestão Financeira</span>
     </div>
-    <p style="color: var(--muted); font-size: 0.88rem; margin-bottom: 16px;">
-      Organize seus gastos, evite compras por impulso, monte sua reserva de emergência e acompanhe suas metas num só lugar.
+    <p style="color: var(--muted); font-size: 0.86rem; margin-bottom: 18px;">
+      Controle de receitas e despesas, monitoramento de gastos por impulso, reserva de emergência e metas financeiras.
     </p>
 
     {% for cat, msg in mensajes %}
       <div class="{{ 'alert-ok' if cat == 'ok' else 'alert-err' }}">{{ msg }}</div>
     {% endfor %}
 
-    <a href="/bolsoemdia/demo" class="btn btn-blue" style="width: 100%; justify-content: center; margin-bottom: 16px;">
-      ▶ Entrar na Conta Demo (Testar Agora)
+    <a href="/bolsoemdia/demo" class="btn btn-sky" style="width: 100%; margin-bottom: 18px;">
+      Acessar Conta Demonstração
     </a>
 
-    <form action="/bolsoemdia/login" method="POST" style="display: flex; flex-direction: column; gap: 10px;">
+    <form action="/bolsoemdia/login" method="POST" style="display: flex; flex-direction: column; gap: 12px;">
       <input type="hidden" name="acao" value="login" />
       <div class="field">
         <label>E-mail</label>
@@ -140,7 +162,7 @@
         <label>Senha</label>
         <input type="password" name="senha" placeholder="••••••••" required />
       </div>
-      <button type="submit" class="btn btn-primary" style="justify-content: center;">Entrar na Minha Conta</button>
+      <button type="submit" class="btn btn-primary" style="margin-top: 4px;">Entrar</button>
     </form>
   </div>
 </div>
@@ -149,11 +171,11 @@
 <div class="container">
   <div class="topbar">
     <div class="brand">
-      <span>🛡️ BolsoEmDia • Painel Admin</span>
-      <span class="badge">Gestão de Clientes & Vendas</span>
+      <span>BolsoEmDia • Administração</span>
+      <span class="tag tag-sky">Clientes & Assinaturas</span>
     </div>
     <div class="user-bar">
-      <a href="/bolsoemdia" class="btn btn-ghost btn-sm">Ver App</a>
+      <a href="/bolsoemdia" class="btn btn-ghost btn-sm">Visão do App</a>
       <a href="/bolsoemdia/logout" class="btn btn-ghost btn-sm">Sair</a>
     </div>
   </div>
@@ -164,29 +186,32 @@
 
   <div class="kpis">
     <div class="kpi">
-      <div class="kpi-label">Total Clientes</div>
-      <div class="kpi-val c-blue">{{ total_clientes }}</div>
+      <div class="kpi-label">Total de Clientes</div>
+      <div class="kpi-val c-sky">{{ total_clientes }}</div>
       <div class="kpi-sub">Contas cadastradas</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Clientes Reais Ativos</div>
-      <div class="kpi-val c-green">{{ total_reais }}</div>
-      <div class="kpi-sub">Assinaturas ativas</div>
+      <div class="kpi-val c-emerald">{{ total_reais }}</div>
+      <div class="kpi-sub">Assinaturas em vigor</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Contas de Teste</div>
       <div class="kpi-val c-amber">{{ total_testes }}</div>
-      <div class="kpi-sub">Avaliação / demo</div>
+      <div class="kpi-sub">Período de avaliação</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">Vendas Registradas</div>
-      <div class="kpi-val c-green">R$ {{ "%.2f"|format(total_faturado)|replace('.', ',') }}</div>
-      <div class="kpi-sub">Total acumulado de pagamentos</div>
+      <div class="kpi-label">Faturamento Registrado</div>
+      <div class="kpi-val c-emerald">R$ {{ "%.2f"|format(total_faturado)|replace('.', ',') }}</div>
+      <div class="kpi-sub">Pagamentos confirmados</div>
     </div>
   </div>
 
   <div class="card">
-    <h2>➕ Criar Novo Usuário (Teste ou Real)</h2>
+    <div class="card-head">
+      <span class="card-title">Novo Usuário (Teste ou Real)</span>
+      <span class="tag tag-gold">Essencial R$ 19,90 • Pro R$ 39,90</span>
+    </div>
     <form action="/bolsoemdia/admin/criar-usuario" method="POST">
       <div class="form-grid">
         <div class="field">
@@ -204,8 +229,8 @@
         <div class="field">
           <label>Tipo de Conta</label>
           <select name="tipo_conta">
-            <option value="teste">Teste (Trial / Demo)</option>
-            <option value="real">Real (Cliente Pago)</option>
+            <option value="teste">Teste (Trial)</option>
+            <option value="real">Real (Assinante)</option>
           </select>
         </div>
         <div class="field">
@@ -220,7 +245,7 @@
           <input type="number" name="dias_acesso" value="7" min="1" required />
         </div>
         <div class="field">
-          <label>Valor da Venda (R$ se Real)</label>
+          <label>Valor da Venda (R$)</label>
           <input type="number" step="0.01" name="valor_venda" value="19.90" />
         </div>
         <div class="field">
@@ -233,21 +258,23 @@
           </select>
         </div>
       </div>
-      <button type="submit" class="btn btn-primary" style="margin-top: 14px;">Criar Usuário Agora</button>
+      <button type="submit" class="btn btn-primary" style="margin-top: 14px;">Criar Usuário</button>
     </form>
   </div>
 
   <div class="card">
-    <h2>👥 Usuários Cadastrados ({{ usuarios|length }})</h2>
+    <div class="card-head">
+      <span class="card-title">Usuários Cadastrados ({{ usuarios|length }})</span>
+    </div>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>Cliente</th>
             <th>Tipo & Status</th>
-            <th>Plano & Venc.</th>
+            <th>Plano & Vencimento</th>
             <th>Pago (R$)</th>
-            <th>Marcar Venda / Ajustar</th>
+            <th>Cobrança & Ajustes</th>
           </tr>
         </thead>
         <tbody>
@@ -258,27 +285,31 @@
               <span style="color: var(--muted); font-size: 0.78rem;">{{ u['email'] }}</span>
             </td>
             <td>
-              <span class="pill {{ 'pill-real' if u['tipo_conta'] == 'real' else 'pill-teste' }}">{{ u['tipo_conta']|upper }}</span>
-              <span class="pill {{ 'pill-suspenso' if u['status_conta'] != 'ativo' else 'pill-real' }}">{{ u['status_conta'] }}</span>
+              <span class="tag {{ 'tag-emerald' if u['tipo_conta'] == 'real' else 'tag-amber' }}">{{ u['tipo_conta']|upper }}</span>
+              <span class="tag {{ 'tag-rose' if u['status_conta'] != 'ativo' else 'tag-emerald' }}">{{ u['status_conta'] }}</span>
             </td>
             <td>
               <div>{{ u['plano'] }}</div>
               <div style="color: var(--muted); font-size: 0.76rem;">Vence: {{ u['vencimento_em'] or '-' }}</div>
             </td>
             <td>
-              <strong class="c-green">R$ {{ "%.2f"|format(u['total_pago'])|replace('.', ',') }}</strong><br/>
+              <strong class="c-emerald">R$ {{ "%.2f"|format(u['total_pago'])|replace('.', ',') }}</strong><br/>
               <span style="color: var(--muted); font-size: 0.74rem;">{{ u['qtd_vendas'] }} pagto(s)</span>
             </td>
             <td>
               <form action="/bolsoemdia/admin/marcar-venda/{{ u['id'] }}" method="POST" class="action-row">
-                <input type="number" step="0.01" name="valor" value="19.90" style="width: 82px; padding: 5px 8px;" />
+                <input type="number" step="0.01" name="valor" value="19.90" style="width: 84px; padding: 5px 8px;" />
+                <select name="plano" style="width: 155px; padding: 5px 8px; font-size: 0.76rem;">
+                  <option value="Essencial (R$ 19,90/mês)" {{ 'selected' if 'essencial' in (u['plano'] or '')|lower }}>Essencial (R$ 19,90)</option>
+                  <option value="Pro (R$ 39,90/mês)" {{ 'selected' if 'pro' in (u['plano'] or '')|lower }}>Pro (R$ 39,90)</option>
+                </select>
                 <select name="metodo" style="width: 105px; padding: 5px 8px;">
                   <option value="Pix">Pix</option>
                   <option value="Mercado Pago">Mercado Pago</option>
                   <option value="Cartão">Cartão</option>
                 </select>
                 <input type="number" name="dias_renovar" value="30" style="width: 66px; padding: 5px 8px;" title="Dias" />
-                <button type="submit" class="btn btn-primary btn-sm">💵 Marcar Venda</button>
+                <button type="submit" class="btn btn-primary btn-sm">Registrar Venda</button>
               </form>
 
               <form action="/bolsoemdia/admin/estado-usuario/{{ u['id'] }}" method="POST" class="action-row">
@@ -291,12 +322,12 @@
                   <option value="vencido" {{ 'selected' if u['status_conta'] == 'vencido' }}>vencido</option>
                   <option value="suspenso" {{ 'selected' if u['status_conta'] == 'suspenso' }}>suspenso</option>
                 </select>
-                <input type="date" name="vencimento_em" value="{{ u['vencimento_em'] or '' }}" style="width: 128px; padding: 4px 6px; font-size: 0.76rem;" />
+                <input type="date" name="vencimento_em" value="{{ u['vencimento_em'] or '' }}" style="width: 132px; padding: 4px 6px; font-size: 0.76rem;" />
                 <button type="submit" class="btn btn-ghost btn-sm">Salvar</button>
               </form>
 
               <form action="/bolsoemdia/admin/entrar-como/{{ u['id'] }}" method="POST" class="action-row">
-                <button type="submit" class="btn btn-blue btn-sm">Abrir Conta</button>
+                <button type="submit" class="btn btn-sky btn-sm">Abrir Conta</button>
               </form>
             </td>
           </tr>
@@ -309,7 +340,9 @@
   </div>
 
   <div class="card">
-    <h2>🧾 Últimas Vendas Registradas</h2>
+    <div class="card-head">
+      <span class="card-title">Últimas Vendas Registradas</span>
+    </div>
     <div class="table-wrap">
       <table>
         <thead>
@@ -328,7 +361,7 @@
             <td>{{ v['usuario_nome'] }} ({{ v['usuario_email'] }})</td>
             <td>{{ v['plano'] }}</td>
             <td>{{ v['metodo'] }}</td>
-            <td><strong class="c-green">R$ {{ "%.2f"|format(v['valor'])|replace('.', ',') }}</strong></td>
+            <td><strong class="c-emerald">R$ {{ "%.2f"|format(v['valor'])|replace('.', ',') }}</strong></td>
           </tr>
           {% else %}
           <tr><td colspan="5" style="color: var(--muted);">Nenhuma venda registrada ainda.</td></tr>
@@ -343,13 +376,17 @@
 <div class="container">
   <div class="topbar">
     <div class="brand">
-      <span>💰 BolsoEmDia</span>
-      <span class="badge">{{ user['tipo_conta']|upper }} • {{ user['status_conta']|upper }}</span>
+      <span>BolsoEmDia</span>
+      <span class="tag {{ 'tag-gold' if es_pro else 'tag-emerald' }}">{{ 'PRO' if es_pro else 'ESSENCIAL' }}</span>
+      <span class="tag tag-sky">{{ user['status_conta']|upper }}</span>
     </div>
     <div class="user-bar">
-      <span>Olá, <strong style="color: var(--text);">{{ user['nome'] }}</strong></span>
+      <span>{{ user['nome'] }} • <strong style="color: var(--text);">{{ user['plano'] }}</strong></span>
+      {% if es_pro %}
+        <a href="/bolsoemdia/exportar-csv" class="btn btn-gold btn-sm">Exportar CSV</a>
+      {% endif %}
       {% if user['is_admin'] %}
-        <a href="/bolsoemdia/admin" class="btn btn-amber btn-sm">🛡️ Painel Admin</a>
+        <a href="/bolsoemdia/admin" class="btn btn-ghost btn-sm">Painel Admin</a>
       {% endif %}
       <a href="/bolsoemdia/logout" class="btn btn-ghost btn-sm">Sair</a>
     </div>
@@ -362,58 +399,57 @@
   <div class="kpis">
     <div class="kpi">
       <div class="kpi-label">Entradas no Mês</div>
-      <div class="kpi-val c-green">R$ {{ "%.2f"|format(total_receitas)|replace('.', ',') }}</div>
-      <div class="kpi-sub">Salário + rendas extras</div>
+      <div class="kpi-val c-emerald">R$ {{ "%.2f"|format(total_receitas)|replace('.', ',') }}</div>
+      <div class="kpi-sub">Receitas registradas</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Saídas no Mês</div>
-      <div class="kpi-val c-red">R$ {{ "%.2f"|format(total_despesas)|replace('.', ',') }}</div>
-      <div class="kpi-sub">Total de despesas registradas</div>
+      <div class="kpi-val c-rose">R$ {{ "%.2f"|format(total_despesas)|replace('.', ',') }}</div>
+      <div class="kpi-sub">Fixos: R$ {{ "%.2f"|format(total_fixos)|replace('.', ',') }}</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Saldo Livre</div>
-      <div class="kpi-val {{ 'c-green' if saldo_livre >= 0 else 'c-red' }}">
+      <div class="kpi-val {{ 'c-emerald' if saldo_livre >= 0 else 'c-rose' }}">
         R$ {{ "%.2f"|format(saldo_livre)|replace('.', ',') }}
       </div>
-      <div class="kpi-sub">Disponível para reserva e metas</div>
+      <div class="kpi-sub">Taxa de margem: {{ tasa_ahorro }}%</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">Gastos por Impulso ⚠️</div>
+      <div class="kpi-label">Gastos por Impulso</div>
       <div class="kpi-val c-amber">R$ {{ "%.2f"|format(total_impulso)|replace('.', ',') }}</div>
-      <div class="kpi-sub">Pequenas compras acumuladas</div>
+      <div class="kpi-sub">{{ perc_impulso_receita }}% das entradas</div>
     </div>
   </div>
 
   <div class="grid-2">
     <div>
       <div class="card">
-        <h2>➕ Novo Lançamento Rápido</h2>
+        <div class="card-head">
+          <span class="card-title">Novo Lançamento</span>
+          {% if es_pro %}
+            <span class="tag tag-gold">Categorias Personalizadas Ativas</span>
+          {% endif %}
+        </div>
         <form action="/bolsoemdia/transacao/nova" method="POST">
           <div class="form-grid">
             <div class="field">
               <label>Tipo</label>
               <select name="tipo">
-                <option value="despesa">Saída (Gasto)</option>
-                <option value="receita">Entrada (Ganho)</option>
+                <option value="despesa">Saída</option>
+                <option value="receita">Entrada</option>
               </select>
             </div>
             <div class="field">
               <label>Categoria</label>
               <select name="categoria">
-                <option value="Alimentação">Alimentação</option>
-                <option value="Moradia">Moradia</option>
-                <option value="Transporte">Transporte</option>
-                <option value="Compras por Impulso">Compras por Impulso</option>
-                <option value="Assinaturas & Lazer">Assinaturas & Lazer</option>
-                <option value="Saúde">Saúde</option>
-                <option value="Dívidas / Parcelas">Dívidas / Parcelas</option>
-                <option value="Salário">Salário</option>
-                <option value="Renda Extra">Renda Extra</option>
+                {% for cat_nome in categorias %}
+                  <option value="{{ cat_nome }}">{{ cat_nome }}</option>
+                {% endfor %}
               </select>
             </div>
             <div class="field">
               <label>Descrição</label>
-              <input type="text" name="descricao" placeholder="Ex: Mercado, Café, Freela..." required />
+              <input type="text" name="descricao" placeholder="Ex: Mercado, Serviço, Freela" required />
             </div>
             <div class="field">
               <label>Valor (R$)</label>
@@ -425,51 +461,170 @@
             </div>
             <div class="field" style="justify-content: flex-end;">
               <label class="check-row">
-                <input type="checkbox" name="impulso" /> Marcar como gasto por impulso
+                <input type="checkbox" name="impulso" /> Gasto por impulso
               </label>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary" style="margin-top: 12px; width: 100%; justify-content: center;">
+          <button type="submit" class="btn btn-primary" style="margin-top: 14px; width: 100%;">
             Salvar Lançamento
           </button>
         </form>
       </div>
 
       <div class="card">
-        <h2>📋 Movimentações Recentes <span>{{ transacoes|length }} itens</span></h2>
+        <div class="card-head">
+          <span class="card-title">Movimentações ({{ transacoes|length }})</span>
+        </div>
         <div class="tx-list">
           {% for t in transacoes %}
           <div class="tx-item">
             <div>
               <div class="tx-title">{{ t['descricao'] }}</div>
               <div class="tx-meta">
-                {{ t['data'] }} • <span class="pill pill-cat">{{ t['categoria'] }}</span>
+                <span>{{ t['data'] }}</span>
+                <span class="tag tag-sky">{{ t['categoria'] }}</span>
                 {% if t['impulso'] == 1 %}
-                  <span class="pill pill-impulso">Impulso</span>
+                  <span class="tag tag-amber">Impulso</span>
                 {% endif %}
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 10px;">
-              <strong class="{{ 'c-green' if t['tipo'] == 'receita' else 'c-red' }}">
+              <strong class="{{ 'c-emerald' if t['tipo'] == 'receita' else 'c-rose' }}">
                 {{ '+' if t['tipo'] == 'receita' else '-' }} R$ {{ "%.2f"|format(t['valor'])|replace('.', ',') }}
               </strong>
               <form action="/bolsoemdia/transacao/excluir/{{ t['id'] }}" method="POST">
-                <button type="submit" class="btn btn-ghost btn-sm" title="Excluir">✕</button>
+                <button type="submit" class="btn btn-ghost btn-sm" title="Excluir">X</button>
               </form>
             </div>
           </div>
           {% else %}
-          <p style="color: var(--muted); font-size: 0.88rem;">Nenhum lançamento ainda. Adicione o primeiro acima!</p>
+          <p style="color: var(--muted); font-size: 0.86rem;">Nenhum lançamento registrado ainda.</p>
           {% endfor %}
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Controle de Impulsos & Diagnóstico</span>
+          <span class="tag {{ 'tag-gold' if es_pro else 'tag-sky' }}">{{ 'PRO' if es_pro else 'ESSENCIAL' }}</span>
+        </div>
+
+        {% if es_pro %}
+          <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
+            <span>Consumido: <strong class="c-amber">R$ {{ "%.2f"|format(total_impulso)|replace('.', ',') }}</strong></span>
+            <span>Tope mensal: <strong>R$ {{ "%.2f"|format(limite_impulso)|replace('.', ',') }}</strong> ({{ perc_impulso_limite }}%)</span>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar {{ 'progress-rose' if total_impulso > limite_impulso and limite_impulso > 0 else 'progress-amber' }}" data-width="{{ perc_impulso_limite }}"></div>
+          </div>
+          {% if total_impulso > limite_impulso and limite_impulso > 0 %}
+            <div class="alert-err" style="margin-top: 8px; margin-bottom: 10px;">
+              Tope mensal de impulsos ultrapassado em R$ {{ "%.2f"|format(total_impulso - limite_impulso)|replace('.', ',') }}.
+            </div>
+          {% endif %}
+
+          <form action="/bolsoemdia/pro/impulso-limite" method="POST" class="inline-form" style="margin-bottom: 14px;">
+            <input type="number" step="0.01" name="limite_impulso_mensual" value="{{ limite_impulso }}" style="width: 155px;" required />
+            <button type="submit" class="btn btn-ghost btn-sm">Salvar Tope</button>
+          </form>
+
+          <form action="/bolsoemdia/pro/impulso-evitado" method="POST" class="meta-box" style="margin-bottom: 14px;">
+            <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 8px;">Registrar Impulso Evitado / Espera</div>
+            <div class="inline-form" style="margin-top: 0;">
+              <input type="number" step="0.01" name="valor_evitado" placeholder="Valor R$" required />
+              <label class="check-row" style="color: var(--emerald);">
+                <input type="checkbox" name="mover_reserva" checked /> Mover para reserva
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Registrar</button>
+            </div>
+          </form>
+
+          <div class="metric-row">
+            <span style="color: var(--muted);">Impulsos evitados acumulados</span>
+            <strong class="c-emerald">R$ {{ "%.2f"|format(impulso_evitado)|replace('.', ',') }}</strong>
+          </div>
+          <div class="metric-row">
+            <span style="color: var(--muted);">Projeção anual de impulsos (12x)</span>
+            <strong class="c-amber">R$ {{ "%.2f"|format(impulso_anual_estimado)|replace('.', ',') }}</strong>
+          </div>
+          <div class="metric-row">
+            <span style="color: var(--muted);">Gastos fixos / estruturais</span>
+            <strong>R$ {{ "%.2f"|format(total_fixos)|replace('.', ',') }}</strong>
+          </div>
+          <div class="metric-row">
+            <span style="color: var(--muted);">Patrimônio em reservas e metas</span>
+            <strong class="c-sky">R$ {{ "%.2f"|format((user['reserva_atual'] or 0) + total_extras + total_metas_guardado)|replace('.', ',') }}</strong>
+          </div>
+        {% else %}
+          <div class="metric-row">
+            <span style="color: var(--muted);">Gastos fixos / estruturais</span>
+            <strong>R$ {{ "%.2f"|format(total_fixos)|replace('.', ',') }}</strong>
+          </div>
+          <div class="metric-row">
+            <span style="color: var(--muted);">Gastos por impulso</span>
+            <strong class="c-amber">R$ {{ "%.2f"|format(total_impulso)|replace('.', ',') }}</strong>
+          </div>
+          <div class="pro-lock" style="margin-top: 10px;">
+            <strong>Disponível no plano Pro</strong>
+            Defina teto de impulsos, registre impulsos evitados, configure orçamentos por categoria, faça fechamento mensal e exporte CSV.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Orçamento por Categoria</span>
+          <span class="tag {{ 'tag-gold' if es_pro else 'tag-amber' }}">{{ 'PRO' if es_pro else 'APENAS PRO' }}</span>
+        </div>
+        {% if es_pro %}
+          <form action="/bolsoemdia/pro/presupuesto-cat" method="POST" class="form-grid" style="margin-bottom: 12px;">
+            <select name="categoria">
+              {% for cat_nome in categorias %}
+                <option value="{{ cat_nome }}">{{ cat_nome }}</option>
+              {% endfor %}
+            </select>
+            <input type="number" step="0.01" name="limite_mensual" placeholder="Limite R$" required />
+            <button type="submit" class="btn btn-sky btn-sm">Definir Limite</button>
+          </form>
+
+          {% for pc in presupuestos_cat %}
+            <div class="meta-box">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.86rem;">
+                <strong>{{ pc.categoria }}</strong>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span class="{{ 'c-rose' if pc.excedido else 'c-sky' }}">{{ pc.porcentaje }}%</span>
+                  <form action="/bolsoemdia/pro/presupuesto-cat/excluir/{{ pc.id }}" method="POST">
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Remover">X</button>
+                  </form>
+                </div>
+              </div>
+              <div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;">
+                R$ {{ "%.2f"|format(pc.gasto_actual)|replace('.', ',') }} de R$ {{ "%.2f"|format(pc.limite_mensual)|replace('.', ',') }}
+              </div>
+              <div class="progress-wrap">
+                <div class="progress-bar {{ 'progress-rose' if pc.excedido else 'progress-sky' }}" data-width="{{ pc.porcentaje }}"></div>
+              </div>
+            </div>
+          {% else %}
+            <p style="color: var(--muted); font-size: 0.82rem;">Nenhum limite por categoria configurado.</p>
+          {% endfor %}
+        {% else %}
+          <div class="pro-lock">
+            <strong>Orçamento por categoria no plano Pro</strong>
+            Estabeleça tetos mensais em categorias específicas e acompanhe o consumo em tempo real.
+          </div>
+        {% endif %}
       </div>
     </div>
 
     <div>
       <div class="card">
-        <h2>🛡️ Reserva de Emergência <span class="c-green">{{ perc_reserva }}%</span></h2>
-        <div style="display: flex; justify-content: space-between; font-size: 0.9rem;">
-          <span>Guardado: <strong class="c-green">R$ {{ "%.2f"|format(user['reserva_atual'])|replace('.', ',') }}</strong></span>
+        <div class="card-head">
+          <span class="card-title">Reserva de Emergência</span>
+          <span class="c-emerald" style="font-size: 0.85rem; font-weight: 600;">{{ perc_reserva }}%</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.88rem;">
+          <span>Guardado: <strong class="c-emerald">R$ {{ "%.2f"|format(user['reserva_atual'])|replace('.', ',') }}</strong></span>
           <span>Meta: <strong>R$ {{ "%.2f"|format(user['reserva_meta'])|replace('.', ',') }}</strong></span>
         </div>
         <div class="progress-wrap">
@@ -477,51 +632,176 @@
         </div>
         <form action="/bolsoemdia/reserva/atualizar" method="POST" class="form-grid" style="margin-top: 10px;">
           <div class="field">
-            <label>Guardar / Retirar (R$)</label>
+            <label>Aporte / Retirada (R$)</label>
             <input type="number" step="0.01" name="aporte" placeholder="Ex: 200 ou -100" />
           </div>
           <div class="field">
-            <label>Ajustar Meta Total (R$)</label>
+            <label>Meta Total (R$)</label>
             <input type="number" step="0.01" name="reserva_meta" value="{{ user['reserva_meta'] }}" />
           </div>
-          <button type="submit" class="btn btn-primary btn-sm" style="grid-column: span 2; justify-content: center;">
+          <button type="submit" class="btn btn-primary btn-sm" style="grid-column: span 2;">
             Atualizar Reserva
           </button>
         </form>
       </div>
 
       <div class="card">
-        <h2>🎯 Metas Financeiras</h2>
+        <div class="card-head">
+          <span class="card-title">Reservas Adicionais (Sobres)</span>
+          <span class="tag {{ 'tag-gold' if es_pro else 'tag-amber' }}">{{ 'PRO' if es_pro else 'APENAS PRO' }}</span>
+        </div>
+        {% if es_pro %}
+          <form action="/bolsoemdia/pro/reserva-extra" method="POST" class="form-grid" style="margin-bottom: 12px;">
+            <input type="text" name="nome" placeholder="Nome (ex: Impostos, Viagem)" required />
+            <input type="number" step="0.01" name="valor_alvo" placeholder="Meta R$" required />
+            <input type="number" step="0.01" name="valor_atual" placeholder="Saldo inicial R$" />
+            <button type="submit" class="btn btn-sky btn-sm">+ Novo Sobre</button>
+          </form>
+
+          {% for r in reservas_extra %}
+            {% set rp = [100, ((r.valor_atual / r.valor_alvo) * 100)|round(1)]|min if r.valor_alvo > 0 else 0 %}
+            <div class="meta-box">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.88rem;">
+                <strong>{{ r.nome }}</strong>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span class="c-emerald">{{ rp }}%</span>
+                  <form action="/bolsoemdia/pro/reserva-extra/excluir/{{ r.id }}" method="POST">
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Remover">X</button>
+                  </form>
+                </div>
+              </div>
+              <div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;">
+                R$ {{ "%.2f"|format(r.valor_atual)|replace('.', ',') }} de R$ {{ "%.2f"|format(r.valor_alvo)|replace('.', ',') }}
+              </div>
+              <div class="progress-wrap">
+                <div class="progress-bar" data-width="{{ rp }}"></div>
+              </div>
+              <form action="/bolsoemdia/pro/reserva-extra/aportar/{{ r.id }}" method="POST" class="inline-form">
+                <input type="number" step="0.01" name="aporte" placeholder="+/- R$" required />
+                <button type="submit" class="btn btn-ghost btn-sm">Ajustar</button>
+              </form>
+            </div>
+          {% else %}
+            <p style="color: var(--muted); font-size: 0.82rem;">Nenhum sobre adicional criado.</p>
+          {% endfor %}
+        {% else %}
+          <div class="pro-lock">
+            <strong>Múltiplas reservas no plano Pro</strong>
+            Separe recursos por finalidade específica (tributos, férias, equipamentos) além da reserva principal.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Metas Financeiras</span>
+          {% if es_pro %}
+            <span class="tag tag-gold">Ilimitadas (Pro)</span>
+          {% else %}
+            <span class="tag tag-sky">{{ metas|length }}/{{ limite_metas_essencial }} (Essencial)</span>
+          {% endif %}
+        </div>
         <form action="/bolsoemdia/meta/nova" method="POST" style="margin-bottom: 14px;">
           <div class="form-grid">
-            <input type="text" name="titulo" placeholder="Ex: Viagem, Quitar dívida..." required />
-            <input type="number" step="0.01" name="valor_alvo" placeholder="Meta R$ (ex: 3000)" required />
-            <input type="number" step="0.01" name="valor_atual" placeholder="Já guardado R$ (opcional)" />
-            <button type="submit" class="btn btn-blue btn-sm" style="justify-content: center;">+ Criar Meta</button>
+            <input type="text" name="titulo" placeholder="Ex: Quitar parcela, Viagem" required />
+            <input type="number" step="0.01" name="valor_alvo" placeholder="Meta R$" required />
+            <input type="number" step="0.01" name="valor_atual" placeholder="Guardado R$" />
+            <button type="submit" class="btn btn-sky btn-sm">+ Criar Meta</button>
           </div>
         </form>
 
         {% for m in metas %}
           {% set p = [100, ((m['valor_atual'] / m['valor_alvo']) * 100)|round(1)]|min if m['valor_alvo'] > 0 else 0 %}
           <div class="meta-box">
-            <div style="display: flex; justify-content: space-between; font-size: 0.92rem;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.9rem;">
               <strong>{{ m['titulo'] }}</strong>
-              <span class="c-blue">{{ p }}%</span>
+              <span class="c-sky">{{ p }}%</span>
             </div>
-            <div style="font-size: 0.8rem; color: var(--muted); margin-top: 3px;">
+            <div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;">
               R$ {{ "%.2f"|format(m['valor_atual'])|replace('.', ',') }} de R$ {{ "%.2f"|format(m['valor_alvo'])|replace('.', ',') }}
             </div>
             <div class="progress-wrap">
-              <div class="progress-bar progress-blue" data-width="{{ p }}"></div>
+              <div class="progress-bar progress-sky" data-width="{{ p }}"></div>
             </div>
             <form action="/bolsoemdia/meta/aportar/{{ m['id'] }}" method="POST" class="inline-form">
               <input type="number" step="0.01" name="aporte" placeholder="+ R$ aporte" required />
-              <button type="submit" class="btn btn-ghost btn-sm">Guardar</button>
+              <button type="submit" class="btn btn-ghost btn-sm">Aportar</button>
             </form>
           </div>
         {% else %}
-          <p style="color: var(--muted); font-size: 0.86rem;">Crie sua primeira meta acima para acompanhar seu progresso.</p>
+          <p style="color: var(--muted); font-size: 0.84rem;">Nenhuma meta criada ainda.</p>
         {% endfor %}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Categorias Personalizadas</span>
+          <span class="tag {{ 'tag-gold' if es_pro else 'tag-amber' }}">{{ 'PRO' if es_pro else 'APENAS PRO' }}</span>
+        </div>
+        {% if es_pro %}
+          <form action="/bolsoemdia/pro/categoria-nova" method="POST" class="form-grid" style="margin-bottom: 10px;">
+            <input type="text" name="nome" placeholder="Nova categoria" required />
+            <select name="tipo">
+              <option value="despesa">Saída</option>
+              <option value="receita">Entrada</option>
+            </select>
+            <button type="submit" class="btn btn-ghost btn-sm">Adicionar</button>
+          </form>
+          {% if categorias_custom %}
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+              {% for cc in categorias_custom %}
+                <form action="/bolsoemdia/pro/categoria-excluir/{{ cc.id }}" method="POST" style="display: inline-flex; align-items: center; gap: 4px;">
+                  <span class="tag tag-sky">{{ cc.nome }}</span>
+                  <button type="submit" class="btn btn-ghost btn-sm" style="padding: 2px 6px; font-size: 0.7rem;" title="Excluir">X</button>
+                </form>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% else %}
+          <div class="pro-lock">
+            <strong>Categorias sob medida no plano Pro</strong>
+            Crie e gerencie categorias próprias para organizar seus gastos e entradas do seu jeito.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Fechamento Mensal</span>
+          <span class="tag {{ 'tag-gold' if es_pro else 'tag-amber' }}">{{ 'PRO' if es_pro else 'APENAS PRO' }}</span>
+        </div>
+        {% if es_pro %}
+          <form action="/bolsoemdia/pro/fechar-mes" method="POST" style="margin-bottom: 12px;">
+            <div class="inline-form" style="margin-top: 0;">
+              <input type="month" name="periodo" value="{{ mes_actual }}" style="width: 150px;" required />
+              <label class="check-row" style="color: var(--muted);">
+                <input type="checkbox" name="limpar_transacoes" /> Zerar lançamentos após fechar
+              </label>
+              <button type="submit" class="btn btn-gold btn-sm">Registrar Fechamento</button>
+            </div>
+          </form>
+
+          {% for cm in cierres_mes %}
+            <div class="meta-box">
+              <div style="display: flex; justify-content: space-between; font-size: 0.86rem;">
+                <strong>Período {{ cm.periodo }}</strong>
+                <span class="{{ 'c-emerald' if cm.saldo_libre >= 0 else 'c-rose' }}">Margem: {{ cm.tasa_ahorro }}%</span>
+              </div>
+              <div style="font-size: 0.76rem; color: var(--muted); margin-top: 3px;">
+                Entradas: R$ {{ "%.2f"|format(cm.total_receitas)|replace('.', ',') }} •
+                Saídas: R$ {{ "%.2f"|format(cm.total_despesas)|replace('.', ',') }} •
+                Saldo: R$ {{ "%.2f"|format(cm.saldo_libre)|replace('.', ',') }}
+              </div>
+            </div>
+          {% else %}
+            <p style="color: var(--muted); font-size: 0.82rem;">Nenhum fechamento mensal registrado ainda.</p>
+          {% endfor %}
+        {% else %}
+          <div class="pro-lock">
+            <strong>Histórico de fechamentos no plano Pro</strong>
+            Salve o resumo de cada mês com entradas, saídas, impulsos e margem percentual.
+          </div>
+        {% endif %}
       </div>
     </div>
   </div>
