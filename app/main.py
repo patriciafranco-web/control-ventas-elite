@@ -138,6 +138,8 @@ class BolsoUser(Base):
     is_admin = Column(Integer, default=0)
     reserva_atual = Column(Float, default=0.0)
     reserva_meta = Column(Float, default=6000.0)
+    limite_impulso_mensual = Column(Float, default=400.0)
+    impulso_evitado_acumulado = Column(Float, default=0.0)
     criado_em = Column(String(30), default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
 
 
@@ -177,6 +179,71 @@ class BolsoMeta(Base):
     prazo = Column(String(30), default="")
 
 
+class BolsoReservaExtra(Base):
+    __tablename__ = "bolso_reservas_extra"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    nome = Column(String(120), nullable=False)
+    valor_atual = Column(Float, default=0.0)
+    valor_alvo = Column(Float, default=3000.0)
+
+
+class BolsoCategoriaCustom(Base):
+    __tablename__ = "bolso_categorias_custom"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    nome = Column(String(80), nullable=False)
+    tipo = Column(String(20), default="despesa")
+
+
+class BolsoPresupuestoCat(Base):
+    __tablename__ = "bolso_presupuestos_cat"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    categoria = Column(String(80), nullable=False)
+    limite_mensual = Column(Float, nullable=False)
+
+
+class BolsoCierreMes(Base):
+    __tablename__ = "bolso_cierres_mes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    periodo = Column(String(20), nullable=False)
+    total_receitas = Column(Float, default=0.0)
+    total_despesas = Column(Float, default=0.0)
+    total_impulso = Column(Float, default=0.0)
+    saldo_libre = Column(Float, default=0.0)
+    tasa_ahorro = Column(Float, default=0.0)
+    cerrado_em = Column(String(30), default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+
+CATEGORIAS_PADRAO_BOLSO = [
+    "Alimentação",
+    "Moradia",
+    "Transporte",
+    "Compras por Impulso",
+    "Assinaturas & Lazer",
+    "Saúde",
+    "Dívidas / Parcelas",
+    "Salário",
+    "Renda Extra",
+]
+
+LIMITE_METAS_ESSENCIAL = 3
+
+
+def _bolso_es_pro(user: BolsoUser) -> bool:
+    if not user:
+        return False
+    if int(user.is_admin or 0) == 1:
+        return True
+    return "pro" in (user.plano or "").strip().lower()
+
+
 def asegurar_columnas_db():
     """Agrega columnas nuevas sin borrar datos existentes en Render/PostgreSQL/SQLite."""
     inspector = inspect(engine)
@@ -201,6 +268,14 @@ def asegurar_columnas_db():
                 conn.execute(text("ALTER TABLE clientes ADD COLUMN razon_social VARCHAR(180) DEFAULT ''"))
             if "email" not in cols_cli:
                 conn.execute(text("ALTER TABLE clientes ADD COLUMN email VARCHAR(150) DEFAULT ''"))
+
+    if "bolso_users" in tablas:
+        cols_bolso = {c["name"] for c in inspector.get_columns("bolso_users")}
+        with engine.begin() as conn:
+            if "limite_impulso_mensual" not in cols_bolso:
+                conn.execute(text("ALTER TABLE bolso_users ADD COLUMN limite_impulso_mensual FLOAT DEFAULT 400.0"))
+            if "impulso_evitado_acumulado" not in cols_bolso:
+                conn.execute(text("ALTER TABLE bolso_users ADD COLUMN impulso_evitado_acumulado FLOAT DEFAULT 0.0"))
 
     if "licencias" in tablas:
         db = SessionLocal()
@@ -385,11 +460,12 @@ def _inicializar_bolso_db(db: Session):
                 nome="Administrador",
                 email=BOLSO_ADMIN_EMAIL,
                 senha_hash=generate_password_hash(BOLSO_ADMIN_PASSWORD),
-                plano="Admin / Master",
+                plano="Pro (R$ 39,90/mês)",
                 tipo_conta="real",
                 status_conta="ativo",
                 vencimento_em=vence_admin,
                 is_admin=1,
+                limite_impulso_mensual=500.0,
             )
         )
     else:
@@ -400,15 +476,17 @@ def _inicializar_bolso_db(db: Session):
     if not demo:
         vence_demo = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
         demo = BolsoUser(
-            nome="Gabriela Silva (Demo)",
+            nome="Gabriela Silva (Demo Pro)",
             email="demo@financas.com.br",
             senha_hash=generate_password_hash("123456"),
-            plano="Essencial (R$ 19,90/mês)",
+            plano="Pro (R$ 39,90/mês)",
             tipo_conta="teste",
             status_conta="ativo",
             vencimento_em=vence_demo,
             reserva_atual=3450.0,
             reserva_meta=9000.0,
+            limite_impulso_mensual=450.0,
+            impulso_evitado_acumulado=320.0,
         )
         db.add(demo)
         db.flush()
@@ -431,6 +509,11 @@ def _inicializar_bolso_db(db: Session):
             ("Notebook / Trabalho", 900.0, 3500.0, "2027-05"),
         ]:
             db.add(BolsoMeta(user_id=demo.id, titulo=tit, valor_atual=act, valor_alvo=tgt, prazo=prz))
+
+        db.add(BolsoReservaExtra(user_id=demo.id, nome="Tributos & Documentos", valor_atual=800.0, valor_alvo=2400.0))
+        db.add(BolsoCategoriaCustom(user_id=demo.id, nome="Educação & Cursos", tipo="despesa"))
+        db.add(BolsoPresupuestoCat(user_id=demo.id, categoria="Alimentação", limite_mensual=900.0))
+        db.add(BolsoPresupuestoCat(user_id=demo.id, categoria="Assinaturas & Lazer", limite_mensual=250.0))
 
     db.commit()
 
@@ -2427,6 +2510,13 @@ def _bolso_redirect_login(flash_msg: str = "", cat: str = "erro"):
     return resp
 
 
+def _bolso_redirect_app(flash_msg: str = "", cat: str = "ok"):
+    resp = RedirectResponse(url="/bolsoemdia", status_code=302)
+    if flash_msg:
+        resp.set_cookie("bolso_flash", urllib.parse.quote(f"{cat}:{flash_msg}"), max_age=30, path="/bolsoemdia")
+    return resp
+
+
 def _bolso_leer_flash(request: Request):
     raw = request.cookies.get("bolso_flash")
     if not raw or ":" not in raw:
@@ -2504,6 +2594,7 @@ def bolso_dashboard(request: Request, db: Session = Depends(get_db)):
     if not user:
         return RedirectResponse(url="/bolsoemdia/login", status_code=302)
 
+    es_pro = _bolso_es_pro(user)
     transacoes = (
         db.query(BolsoTransacao)
         .filter(BolsoTransacao.user_id == user.id)
@@ -2512,10 +2603,62 @@ def bolso_dashboard(request: Request, db: Session = Depends(get_db)):
     )
     metas = db.query(BolsoMeta).filter(BolsoMeta.user_id == user.id).order_by(BolsoMeta.id.desc()).all()
 
+    reservas_extra = (
+        db.query(BolsoReservaExtra).filter(BolsoReservaExtra.user_id == user.id).order_by(BolsoReservaExtra.id.desc()).all()
+        if es_pro else []
+    )
+    categorias_custom = (
+        db.query(BolsoCategoriaCustom).filter(BolsoCategoriaCustom.user_id == user.id).order_by(BolsoCategoriaCustom.id.asc()).all()
+        if es_pro else []
+    )
+    presupuestos_raw = (
+        db.query(BolsoPresupuestoCat).filter(BolsoPresupuestoCat.user_id == user.id).order_by(BolsoPresupuestoCat.categoria.asc()).all()
+        if es_pro else []
+    )
+    cierres_mes = (
+        db.query(BolsoCierreMes).filter(BolsoCierreMes.user_id == user.id).order_by(BolsoCierreMes.id.desc()).limit(6).all()
+        if es_pro else []
+    )
+
+    categorias_disponibles = list(CATEGORIAS_PADRAO_BOLSO)
+    for c in categorias_custom:
+        if c.nome not in categorias_disponibles:
+            categorias_disponibles.append(c.nome)
+
+    gasto_por_categoria = {}
+    for t in transacoes:
+        if t.tipo == "despesa":
+            gasto_por_categoria[t.categoria] = gasto_por_categoria.get(t.categoria, 0.0) + float(t.valor or 0)
+
+    presupuestos_cat = []
+    for p in presupuestos_raw:
+        gasto_cat = round(gasto_por_categoria.get(p.categoria, 0.0), 2)
+        lim_cat = float(p.limite_mensual or 0)
+        pct_cat = min(100.0, round((gasto_cat / lim_cat) * 100, 1)) if lim_cat > 0 else 0.0
+        presupuestos_cat.append({
+            "id": p.id,
+            "categoria": p.categoria,
+            "limite_mensual": lim_cat,
+            "gasto_actual": gasto_cat,
+            "porcentaje": pct_cat,
+            "excedido": gasto_cat > lim_cat and lim_cat > 0,
+        })
+
     total_receitas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "receita")
     total_despesas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa")
     total_impulso = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa" and t.impulso == 1)
+    total_fixos = max(0.0, total_despesas - total_impulso)
     saldo_livre = total_receitas - total_despesas
+
+    total_extras = sum(float(r.valor_atual or 0) for r in reservas_extra)
+    total_metas_guardado = sum(float(m.valor_atual or 0) for m in metas)
+    tasa_ahorro = round((saldo_livre / total_receitas) * 100, 1) if total_receitas > 0 else 0.0
+
+    limite_impulso = float(user.limite_impulso_mensual or 400.0)
+    perc_impulso_limite = min(100.0, round((total_impulso / limite_impulso) * 100, 1)) if limite_impulso > 0 else 0.0
+    impulso_anual_estimado = round(total_impulso * 12, 2)
+    perc_impulso_receita = round((total_impulso / total_receitas) * 100, 1) if total_receitas > 0 else 0.0
+    impulso_evitado = float(user.impulso_evitado_acumulado or 0.0)
 
     perc_reserva = 0.0
     if (user.reserva_meta or 0) > 0:
@@ -2527,19 +2670,263 @@ def bolso_dashboard(request: Request, db: Session = Depends(get_db)):
         context={
             "modo": "app",
             "user": user,
+            "es_pro": es_pro,
+            "limite_metas_essencial": LIMITE_METAS_ESSENCIAL,
+            "categorias": categorias_disponibles,
+            "categorias_custom": categorias_custom,
+            "reservas_extra": reservas_extra,
+            "presupuestos_cat": presupuestos_cat,
+            "cierres_mes": cierres_mes,
             "transacoes": transacoes,
             "metas": metas,
             "total_receitas": total_receitas,
             "total_despesas": total_despesas,
             "total_impulso": total_impulso,
+            "total_fixos": total_fixos,
             "saldo_livre": saldo_livre,
+            "total_extras": total_extras,
+            "total_metas_guardado": total_metas_guardado,
+            "tasa_ahorro": tasa_ahorro,
             "perc_reserva": perc_reserva,
+            "limite_impulso": limite_impulso,
+            "perc_impulso_limite": perc_impulso_limite,
+            "impulso_anual_estimado": impulso_anual_estimado,
+            "perc_impulso_receita": perc_impulso_receita,
+            "impulso_evitado": impulso_evitado,
             "hoje": datetime.now().strftime("%Y-%m-%d"),
+            "mes_actual": datetime.now().strftime("%Y-%m"),
             "mensajes": _bolso_leer_flash(request),
         },
     )
     resp.delete_cookie("bolso_flash", path="/bolsoemdia")
     return resp
+
+
+@app.get("/bolsoemdia/exportar-csv")
+def bolso_exportar_csv(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Exportação CSV disponível no plano Pro.", "erro")
+
+    transacoes = (
+        db.query(BolsoTransacao)
+        .filter(BolsoTransacao.user_id == user.id)
+        .order_by(BolsoTransacao.data.desc(), BolsoTransacao.id.desc())
+        .all()
+    )
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["Data", "Tipo", "Categoria", "Descricao", "Impulso", "Valor_BRL"])
+    for t in transacoes:
+        writer.writerow([
+            t.data,
+            t.tipo,
+            t.categoria,
+            t.descricao,
+            "Sim" if t.impulso == 1 else "Nao",
+            f"{float(t.valor or 0):.2f}",
+        ])
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=bolsoemdia_{user.id}_{date.today().isoformat()}.csv"},
+    )
+
+
+@app.post("/bolsoemdia/pro/impulso-limite")
+async def bolso_pro_impulso_limite(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Tope mensal de impulsos exclusivo do plano Pro.", "erro")
+
+    form = await request.form()
+    limite = float(form.get("limite_impulso_mensual") or 0)
+    if limite >= 0:
+        user.limite_impulso_mensual = limite
+        db.commit()
+    return _bolso_redirect_app("Tope de gastos por impulso atualizado.", "ok")
+
+
+@app.post("/bolsoemdia/pro/impulso-evitado")
+async def bolso_pro_impulso_evitado(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Registro de impulso evitado exclusivo do plano Pro.", "erro")
+
+    form = await request.form()
+    valor = float(form.get("valor_evitado") or 0)
+    mover_reserva = form.get("mover_reserva") == "on"
+    if valor > 0:
+        user.impulso_evitado_acumulado = float(user.impulso_evitado_acumulado or 0.0) + valor
+        if mover_reserva:
+            user.reserva_atual = float(user.reserva_atual or 0.0) + valor
+        db.commit()
+        msg = "Impulso evitado registrado e movido para a reserva." if mover_reserva else "Impulso evitado registrado."
+        return _bolso_redirect_app(msg, "ok")
+    return _bolso_redirect_app("Informe um valor maior que zero.", "erro")
+
+
+@app.post("/bolsoemdia/pro/categoria-nova")
+async def bolso_pro_categoria_nova(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Categorias personalizadas exclusivas do plano Pro.", "erro")
+
+    form = await request.form()
+    nome = str(form.get("nome") or "").strip()
+    tipo = str(form.get("tipo") or "despesa").strip()
+    if nome:
+        existe = db.query(BolsoCategoriaCustom).filter(
+            BolsoCategoriaCustom.user_id == user.id,
+            BolsoCategoriaCustom.nome.ilike(nome),
+        ).first()
+        if not existe:
+            db.add(BolsoCategoriaCustom(user_id=user.id, nome=nome, tipo=tipo))
+            db.commit()
+    return _bolso_redirect_app("Categoria adicionada.", "ok")
+
+
+@app.post("/bolsoemdia/pro/categoria-excluir/{cat_id}")
+def bolso_pro_categoria_excluir(cat_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Recurso exclusivo do plano Pro.", "erro")
+
+    db.query(BolsoCategoriaCustom).filter(BolsoCategoriaCustom.id == cat_id, BolsoCategoriaCustom.user_id == user.id).delete()
+    db.commit()
+    return _bolso_redirect_app("Categoria removida.", "ok")
+
+
+@app.post("/bolsoemdia/pro/presupuesto-cat")
+async def bolso_pro_presupuesto_cat(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Orçamento por categoria exclusivo do plano Pro.", "erro")
+
+    form = await request.form()
+    categoria = str(form.get("categoria") or "").strip()
+    limite = float(form.get("limite_mensual") or 0)
+    if categoria and limite > 0:
+        existente = db.query(BolsoPresupuestoCat).filter(
+            BolsoPresupuestoCat.user_id == user.id,
+            BolsoPresupuestoCat.categoria == categoria,
+        ).first()
+        if existente:
+            existente.limite_mensual = limite
+        else:
+            db.add(BolsoPresupuestoCat(user_id=user.id, categoria=categoria, limite_mensual=limite))
+        db.commit()
+    return _bolso_redirect_app("Orçamento da categoria salvo.", "ok")
+
+
+@app.post("/bolsoemdia/pro/presupuesto-cat/excluir/{pid}")
+def bolso_pro_presupuesto_cat_excluir(pid: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Recurso exclusivo do plano Pro.", "erro")
+
+    db.query(BolsoPresupuestoCat).filter(BolsoPresupuestoCat.id == pid, BolsoPresupuestoCat.user_id == user.id).delete()
+    db.commit()
+    return _bolso_redirect_app("Limite de categoria removido.", "ok")
+
+
+@app.post("/bolsoemdia/pro/reserva-extra")
+async def bolso_pro_reserva_extra(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Múltiplas reservas exclusivas do plano Pro.", "erro")
+
+    form = await request.form()
+    nome = str(form.get("nome") or "").strip()
+    alvo = float(form.get("valor_alvo") or 0)
+    atual = float(form.get("valor_atual") or 0)
+    if nome and alvo > 0:
+        db.add(BolsoReservaExtra(user_id=user.id, nome=nome, valor_atual=max(0.0, atual), valor_alvo=alvo))
+        db.commit()
+    return _bolso_redirect_app("Reserva adicional criada.", "ok")
+
+
+@app.post("/bolsoemdia/pro/reserva-extra/aportar/{res_id}")
+async def bolso_pro_reserva_extra_aportar(res_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Múltiplas reservas exclusivas do plano Pro.", "erro")
+
+    form = await request.form()
+    aporte = float(form.get("aporte") or 0)
+    res_obj = db.query(BolsoReservaExtra).filter(BolsoReservaExtra.id == res_id, BolsoReservaExtra.user_id == user.id).first()
+    if res_obj and aporte != 0:
+        res_obj.valor_atual = max(0.0, float(res_obj.valor_atual or 0) + aporte)
+        db.commit()
+    return RedirectResponse(url="/bolsoemdia", status_code=302)
+
+
+@app.post("/bolsoemdia/pro/reserva-extra/excluir/{res_id}")
+def bolso_pro_reserva_extra_excluir(res_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Recurso exclusivo do plano Pro.", "erro")
+
+    db.query(BolsoReservaExtra).filter(BolsoReservaExtra.id == res_id, BolsoReservaExtra.user_id == user.id).delete()
+    db.commit()
+    return _bolso_redirect_app("Reserva adicional removida.", "ok")
+
+
+@app.post("/bolsoemdia/pro/fechar-mes")
+async def bolso_pro_fechar_mes(request: Request, db: Session = Depends(get_db)):
+    user = _bolso_usuario_actual(request, db)
+    if not user:
+        return RedirectResponse(url="/bolsoemdia/login", status_code=302)
+    if not _bolso_es_pro(user):
+        return _bolso_redirect_app("Fechamento mensal exclusivo do plano Pro.", "erro")
+
+    form = await request.form()
+    periodo = str(form.get("periodo") or datetime.now().strftime("%Y-%m")).strip()
+    limpar_tx = form.get("limpar_transacoes") == "on"
+
+    transacoes = db.query(BolsoTransacao).filter(BolsoTransacao.user_id == user.id).all()
+    total_receitas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "receita")
+    total_despesas = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa")
+    total_impulso = sum(float(t.valor or 0) for t in transacoes if t.tipo == "despesa" and t.impulso == 1)
+    saldo_libre = total_receitas - total_despesas
+    tasa_ahorro = round((saldo_libre / total_receitas) * 100, 1) if total_receitas > 0 else 0.0
+
+    db.add(
+        BolsoCierreMes(
+            user_id=user.id,
+            periodo=periodo,
+            total_receitas=total_receitas,
+            total_despesas=total_despesas,
+            total_impulso=total_impulso,
+            saldo_libre=saldo_libre,
+            tasa_ahorro=tasa_ahorro,
+        )
+    )
+    if limpiar_tx:
+        db.query(BolsoTransacao).filter(BolsoTransacao.user_id == user.id).delete()
+    db.commit()
+    return _bolso_redirect_app(f"Fechamento do período {periodo} registrado.", "ok")
 
 
 @app.get("/bolsoemdia/admin", response_class=HTMLResponse)
@@ -2756,6 +3143,15 @@ async def bolso_nova_meta(request: Request, db: Session = Depends(get_db)):
     valor_alvo = float(form.get("valor_alvo") or 0)
     valor_atual = float(form.get("valor_atual") or 0)
     prazo = str(form.get("prazo") or "")
+
+    if not _bolso_es_pro(user):
+        actuales = db.query(BolsoMeta).filter(BolsoMeta.user_id == user.id).count()
+        if actuales >= LIMITE_METAS_ESSENCIAL:
+            return _bolso_redirect_app(
+                f"O plano Essencial permite até {LIMITE_METAS_ESSENCIAL} metas. Atualize para o plano Pro para metas ilimitadas.",
+                "erro",
+            )
+
     if titulo and valor_alvo > 0:
         db.add(BolsoMeta(user_id=user.id, titulo=titulo, valor_atual=valor_atual, valor_alvo=valor_alvo, prazo=prazo))
         db.commit()
