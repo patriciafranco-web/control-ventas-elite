@@ -142,22 +142,6 @@
       </div>
       <button type="submit" class="btn btn-primary" style="justify-content: center;">Entrar na Minha Conta</button>
     </form>
-
-    <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
-
-    <form action="/bolsoemdia/login" method="POST" style="display: flex; flex-direction: column; gap: 10px;">
-      <input type="hidden" name="acao" value="registrar" />
-      <strong style="font-size: 0.9rem;">Criar nova conta (7 dias grátis)</strong>
-      <input type="text" name="nome" placeholder="Seu nome" required />
-      <input type="email" name="email" placeholder="Seu melhor e-mail" required />
-      <input type="password" name="senha" placeholder="Crie uma senha" required />
-      <button type="submit" class="btn btn-ghost" style="justify-content: center;">Criar Conta Grátis</button>
-    </form>
-
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 0.74rem; color: var(--muted);">
-      <span>Admin inicial: {{ admin_email_hint }}</span>
-      <a href="/" style="color: var(--blue); text-decoration: none;">← Voltar ao MEDYSIS</a>
-    </div>
   </div>
 </div>
 
@@ -170,7 +154,6 @@
     </div>
     <div class="user-bar">
       <a href="/bolsoemdia" class="btn btn-ghost btn-sm">Ver App</a>
-      <a href="/" class="btn btn-ghost btn-sm">MEDYSIS</a>
       <a href="/bolsoemdia/logout" class="btn btn-ghost btn-sm">Sair</a>
     </div>
   </div>
@@ -368,7 +351,6 @@
       {% if user['is_admin'] %}
         <a href="/bolsoemdia/admin" class="btn btn-amber btn-sm">🛡️ Painel Admin</a>
       {% endif %}
-      <a href="/" class="btn btn-ghost btn-sm">MEDYSIS</a>
       <a href="/bolsoemdia/logout" class="btn btn-ghost btn-sm">Sair</a>
     </div>
   </div>
